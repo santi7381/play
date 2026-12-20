@@ -280,7 +280,7 @@ input, select{font-family:inherit}
     <input id="l-pass" type="password" placeholder="contraseña" autocomplete="off">
     <div id="lerr"></div>
     <button id="l-btn" class="bp" onclick="doLogin()">Conectar</button>
-    <p class="lhint">Los datos se guardan solo en este dispositivo.<br>Servidor con puerto si lo necesita, p. ej. <code>http://host:8080</code></p>
+    <p class="lhint">Los datos se guardan solo en este dispositivo.<br>Build <span id="ver">dev</span><br>Servidor con puerto si lo necesita, p. ej. <code>http://host:8080</code></p>
   </div>
 </div>
 
@@ -497,7 +497,9 @@ input, select{font-family:inherit}
 // ══════════════════════════════════════════════
 // CONFIGURACIÓN (se guarda en el dispositivo, NO en el código)
 // ══════════════════════════════════════════════
+const BUILD = '__BUILD__';
 let C = { host:'', user:'', pass:'' };
+{ const v=document.getElementById('ver'); if(v) v.textContent=BUILD; }
 
 const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const enc = encodeURIComponent;
