@@ -280,7 +280,7 @@ input, select{font-family:inherit}
     <input id="l-pass" type="password" placeholder="contraseña" autocomplete="off">
     <div id="lerr"></div>
     <button id="l-btn" class="bp" onclick="doLogin()">Conectar</button>
-    <p class="lhint">Los datos se guardan solo en este dispositivo.<br>Servidor con puerto si lo necesita, p. ej. <code>http://host:8080</code></p>
+    <p class="lhint">Los datos se guardan solo en este dispositivo.<br>Build <span id="ver">dev</span><br>Servidor con puerto si lo necesita, p. ej. <code>http://host:8080</code></p>
   </div>
 </div>
 
@@ -497,7 +497,9 @@ input, select{font-family:inherit}
 // ══════════════════════════════════════════════
 // CONFIGURACIÓN (se guarda en el dispositivo, NO en el código)
 // ══════════════════════════════════════════════
+const BUILD = '__BUILD__';
 let C = { host:'', user:'', pass:'' };
+{ const v=document.getElementById('ver'); if(v) v.textContent=BUILD; }
 
 const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const enc = encodeURIComponent;
@@ -1120,21 +1122,27 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
 // ══════════════════════════════════════════════
 // REPRODUCTOR EXTERNO (VLC / MX Player / etc.)
 // ══════════════════════════════════════════════
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch(_) {
+    try { const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); const ok=document.execCommand('copy'); a.remove(); return ok; }
+    catch(__) { return false; }
+  }
+}
+
 async function openExternal(){
   if (!S.pUrl) return;
   const url = S.pUrl, title = S.pTitle;
   try { S.vjs && S.vjs.pause(); } catch(_){}
-  if (IS_NATIVE) {
-    try {
-      const EP = window.Capacitor.registerPlugin('ExternalPlayer');
-      await EP.open({ url, title });
-      return;
-    } catch(e) {
-      console.error('[External]', e);
-      showToast('No se pudo abrir un reproductor externo','err');
-    }
-  } else {
-    window.open(url, '_blank');
+  if (!IS_NATIVE) { window.open(url, '_blank'); return; }
+  try {
+    const EP = window.Capacitor.registerPlugin('ExternalPlayer');
+    await EP.open({ url, title });
+  } catch(e) {
+    console.error('[External]', e);
+    const copied = await copyText(url);
+    const detail = (e && (e.message || e.errorMessage)) || 'error desconocido';
+    showToast('Externo: ' + detail + (copied ? ' · URL copiada: pégala en VLC (Medio → Flujo de red)' : ''), 'err', 9000);
   }
 }
 
@@ -1207,10 +1215,10 @@ function closePlayer(){
   try { renderCW(); } catch(_){}
 }
 
-function showToast(msg,type=''){
+function showToast(msg,type='',ms=3000){
   const t=document.getElementById('toast');
   t.textContent=msg; t.className='show'+(type?' '+type:'');
-  clearTimeout(t._t); t._t=setTimeout(()=>{t.className='';},3000);
+  clearTimeout(t._t); t._t=setTimeout(()=>{t.className='';},ms);
 }
 
 document.addEventListener('keydown',e=>{
