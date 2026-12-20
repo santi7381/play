@@ -537,15 +537,24 @@ const S = {
 // HTTP (nativo en Android → sin CORS)
 // ══════════════════════════════════════════════
 async function httpJSON(url) {
-  const H = window.Capacitor?.Plugins?.CapacitorHttp;
-  if (IS_NATIVE && H) {
-    const r = await H.get({ url, connectTimeout:20000, readTimeout:120000, responseType:'json' });
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } catch (e) {
+    const H = window.Capacitor?.Plugins?.CapacitorHttp;
+    if (!IS_NATIVE || !H) throw e;
+    const r = await H.get({
+      url,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
+        'Accept': 'application/json'
+      },
+      connectTimeout: 20000, readTimeout: 120000, responseType: 'json'
+    });
     if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
     return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
   }
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
 }
 const api = (action, extra='') => httpJSON(apiURL(action, extra));
 
@@ -554,11 +563,11 @@ function toggleMobileMenu() { document.getElementById('navTabs').classList.toggl
 // ══════════════════════════════════════════════
 // LOGIN
 // ══════════════════════════════════════════════
-function normHost(h){
+function hostCandidates(h){
   h = (h||'').trim().replace(/\/+$/,'');
-  if (!h) return '';
-  if (!/^https?:\/\//i.test(h)) h = 'http://' + h;
-  return h;
+  if (!h) return [];
+  if (/^https?:\/\//i.test(h)) return [h];
+  return ['https://'+h, 'http://'+h];
 }
 function showLogin(prefill){
   document.getElementById('lov').classList.add('out');
@@ -569,32 +578,40 @@ function showLogin(prefill){
   document.getElementById('login').classList.add('show');
 }
 async function doLogin(){
-  const host = normHost(document.getElementById('l-host').value);
+  const hosts = hostCandidates(document.getElementById('l-host').value);
   const user = document.getElementById('l-user').value.trim();
   const pass = document.getElementById('l-pass').value;
   const err  = document.getElementById('lerr');
   const btn  = document.getElementById('l-btn');
   err.style.display='none';
-  if (!host || !user || !pass){ err.textContent='Rellena servidor, usuario y contraseña.'; err.style.display='block'; return; }
+  if (!hosts.length || !user || !pass){ err.textContent='Rellena servidor, usuario y contraseña.'; err.style.display='block'; return; }
 
-  C = { host, user, pass };
   btn.disabled = true; btn.textContent = 'Comprobando…';
-  try {
-    const d = await httpJSON(apiURL(''));
-    const ui = d && d.user_info;
-    if (!ui || ui.auth === 0 || ui.auth === '0') throw new Error('Usuario o contraseña incorrectos.');
-    if (ui.status && String(ui.status).toLowerCase() !== 'active') throw new Error('La cuenta no está activa ('+ui.status+').');
-    localStorage.setItem('sv_cfg', JSON.stringify(C));
+  let lastErr = null, ok = false;
+  for (const host of hosts) {
+    C = { host, user, pass };
+    try {
+      const d = await httpJSON(apiURL(''));
+      const ui = d && d.user_info;
+      if (!ui || ui.auth === 0 || ui.auth === '0') { const e = new Error('Usuario o contraseña incorrectos.'); e.authFail = true; throw e; }
+      if (ui.status && String(ui.status).toLowerCase() !== 'active') { const e = new Error('La cuenta no está activa ('+ui.status+').'); e.authFail = true; throw e; }
+      localStorage.setItem('sv_cfg', JSON.stringify(C));
+      ok = true; break;
+    } catch(e) {
+      console.error('[Login]', host, e);
+      lastErr = e;
+      if (e.authFail) break;
+    }
+  }
+  btn.disabled = false; btn.textContent = 'Conectar';
+  if (ok) {
     document.getElementById('login').classList.remove('show');
     document.getElementById('lov').classList.remove('out');
     startApp();
-  } catch(e) {
-    console.error('[Login]', e);
-    err.textContent = (e && e.message && /incorrectos|activa/.test(e.message)) ? e.message
-      : 'No se pudo conectar. Revisa la dirección (con puerto) y tu conexión. ('+(e.message||e)+')';
-    err.style.display='block';
-  } finally {
-    btn.disabled=false; btn.textContent='Conectar';
+  } else {
+    err.textContent = lastErr && lastErr.authFail ? lastErr.message
+      : 'No se pudo conectar. Revisa la dirección (con puerto) y tu conexión. (' + (lastErr && (lastErr.message || lastErr)) + ')';
+    err.style.display = 'block';
   }
 }
 function logout(force){

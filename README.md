@@ -19,13 +19,13 @@ introduces servidor, usuario y contraseña y se guardan solo en el dispositivo.
    - Si usas la web de GitHub, la carpeta oculta `.github` a veces no se sube al arrastrar:
      crea a mano el archivo `.github/workflows/build-apk.yml` (botón *Add file → Create new file*).
 3. Entra en la pestaña **Actions** → *Build APK*. Se lanza solo con cada push; también con *Run workflow*.
-4. Al terminar (≈5-8 min), abre la ejecución y descarga el artefacto **StreamVault-APK** (zip con `app-debug.apk`).
+4. Al terminar (≈5-8 min), el APK (`StreamVault.apk`) aparece en **Releases** y también como artefacto **StreamVault-APK** dentro de la ejecución.
 5. Instala el APK en el móvil (permitir "orígenes desconocidos").
 
 ## Estructura
 
 - `www/index.html` — toda la app (HTML/CSS/JS)
-- `capacitor.config.json` — configuración (HTTP permitido, plugin HTTP nativo para evitar CORS)
+- `capacitor.config.json` — configuración (HTTP permitido; las peticiones usan `fetch` del WebView y HTTP nativo solo como respaldo)
 - `android-overlay/java/` — plugin nativo "ExternalPlayer" (abre VLC / MX Player) y `MainActivity`
 - `.github/workflows/build-apk.yml` — compila el APK en la nube
 
