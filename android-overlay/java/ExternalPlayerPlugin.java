@@ -1,5 +1,6 @@
 package com.streamvault.app;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 
@@ -26,12 +27,21 @@ public class ExternalPlayerPlugin extends Plugin {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(Uri.parse(url), "video/*");
             intent.putExtra("title", title);
-            Intent chooser = Intent.createChooser(intent, "Abrir con…");
-            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getActivity().startActivity(chooser);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                // Selector de apps (VLC, MX Player...)
+                Intent chooser = Intent.createChooser(intent, "Abrir con…");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(chooser);
+            } catch (ActivityNotFoundException e1) {
+                // Respaldo: intent directo sin selector
+                getContext().startActivity(intent);
+            }
             call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("No hay ninguna app de vídeo instalada (VLC, MX Player…)");
         } catch (Exception e) {
-            call.reject("No hay reproductor externo disponible: " + e.getMessage());
+            call.reject("Error al abrir: " + e.getMessage());
         }
     }
 }

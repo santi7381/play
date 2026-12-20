@@ -1120,21 +1120,27 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
 // ══════════════════════════════════════════════
 // REPRODUCTOR EXTERNO (VLC / MX Player / etc.)
 // ══════════════════════════════════════════════
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch(_) {
+    try { const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); const ok=document.execCommand('copy'); a.remove(); return ok; }
+    catch(__) { return false; }
+  }
+}
+
 async function openExternal(){
   if (!S.pUrl) return;
   const url = S.pUrl, title = S.pTitle;
   try { S.vjs && S.vjs.pause(); } catch(_){}
-  if (IS_NATIVE) {
-    try {
-      const EP = window.Capacitor.registerPlugin('ExternalPlayer');
-      await EP.open({ url, title });
-      return;
-    } catch(e) {
-      console.error('[External]', e);
-      showToast('No se pudo abrir un reproductor externo','err');
-    }
-  } else {
-    window.open(url, '_blank');
+  if (!IS_NATIVE) { window.open(url, '_blank'); return; }
+  try {
+    const EP = window.Capacitor.registerPlugin('ExternalPlayer');
+    await EP.open({ url, title });
+  } catch(e) {
+    console.error('[External]', e);
+    const copied = await copyText(url);
+    const detail = (e && (e.message || e.errorMessage)) || 'error desconocido';
+    showToast('Externo: ' + detail + (copied ? ' · URL copiada: pégala en VLC (Medio → Flujo de red)' : ''), 'err', 9000);
   }
 }
 
@@ -1207,10 +1213,10 @@ function closePlayer(){
   try { renderCW(); } catch(_){}
 }
 
-function showToast(msg,type=''){
+function showToast(msg,type='',ms=3000){
   const t=document.getElementById('toast');
   t.textContent=msg; t.className='show'+(type?' '+type:'');
-  clearTimeout(t._t); t._t=setTimeout(()=>{t.className='';},3000);
+  clearTimeout(t._t); t._t=setTimeout(()=>{t.className='';},ms);
 }
 
 document.addEventListener('keydown',e=>{
