@@ -24,7 +24,8 @@ introduces servidor, usuario y contraseña y se guardan solo en el dispositivo.
 
 ## Estructura
 
-- `index.html` — toda la app (HTML/CSS/JS); es la fuente de verdad. `www/index.html` es su copia para Capacitor y el workflow la sincroniza en cada build, así que edita solo el de la raíz.
+- `index.html` — toda la app (HTML/CSS/JS); es la fuente de verdad. `www/index.html` es su copia para Capacitor: edita solo el de la raíz y copia el resultado a `www/` antes de subir (deben quedar idénticos).
+- `plugins/chromecast/` — plugin nativo local de Chromecast (Google Cast SDK, receptor por defecto). Capacitor lo descubre solo al sincronizar.
 - `capacitor.config.json` — configuración (HTTP permitido; las peticiones usan `fetch` del WebView y HTTP nativo solo como respaldo)
 - `android-overlay/java/` — plugin nativo "ExternalPlayer" (abre VLC / MX Player) y `MainActivity`
 - `.github/workflows/build-apk.yml` — compila el APK en la nube
@@ -37,7 +38,7 @@ La carpeta `android/` se genera en cada build, por eso no se sube.
 - Añadida `loadMore()` (faltaba y rompía "Cargar más").
 - Peticiones a la API por HTTP nativo (sin CORS) y `usesCleartextTraffic` para servidores `http://`.
 - Botón **▶ Externo** en el reproductor y en la pantalla de error (VLC / MX Player) para MKV con AC3/DTS.
-- Eliminado el código de Chromecast (el SDK de Google Cast no funciona dentro de un WebView). Para emitir a la TV usa VLC o MX Player desde "Externo".
+- Botón **Cast** en el reproductor: envía películas/series (y directo HLS) a un Chromecast con el SDK nativo de Google Cast, retomando la posición y con controles de pausa/±10s/detener. El receptor de Chromecast solo admite ciertos formatos (MP4 H.264/AAC, HLS, WebM); MKV con AC3/DTS suele fallar y para eso sigue el botón **▶ Externo**.
 - Botón Atrás de Android: cierra reproductor → modal → vuelve a Inicio → sale.
 - "Seguir viendo" ahora también funciona con episodios de series; textos escapados contra inyección HTML.
 - Favoritos con id por tipo (antes un canal y una película podían colisionar).

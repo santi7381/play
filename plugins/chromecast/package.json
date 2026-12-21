@@ -1,0 +1,1 @@
+{"capacitor":{"android":{"src":"android"}},"description":"Plugin local de Chromecast (Google Cast SDK) para StreamVault","license":"MIT","main":"index.js","name":"capacitor-chromecast-local","version":"1.0.0"}

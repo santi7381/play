@@ -215,6 +215,12 @@ input, select{font-family:inherit}
 
 .track-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:5px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);color:#ddd;font-size:12px;font-weight:500;transition:background .18s;position:relative;white-space:nowrap;cursor:pointer}
 .track-btn:hover{background:rgba(255,255,255,.12)}
+.track-btn.cast-on{color:#fff;border-color:var(--red);background:rgba(229,9,20,.35)}
+#cast-bar{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:11;display:none;align-items:center;gap:10px;padding:10px 16px;border-radius:10px;background:rgba(10,10,10,.88);border:1px solid rgba(255,255,255,.16);color:#eee;font-size:13px;white-space:nowrap}
+#cast-bar.show{display:flex}
+#cast-bar button{padding:6px 12px;border-radius:6px;background:rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600}
+#cast-bar button:hover{background:rgba(255,255,255,.22)}
+#cast-device{font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis}
 .track-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:50;background:#1a1a1a;border:1px solid #2a2a2a;border-radius:8px;min-width:180px;overflow:hidden;display:none;box-shadow:0 8px 24px rgba(0,0,0,.6)}
 .track-panel.open{display:block}
 .track-panel-header{padding:8px 14px;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:#555;border-bottom:1px solid #222}
@@ -466,12 +472,23 @@ input, select{font-family:inherit}
           <div id="sub-tracks-list"></div>
         </div>
       </div>
-      <button class="track-btn" onclick="openExternal()" title="Abrir en VLC / MX Player / Chromecast desde otra app">▶ Externo</button>
+      <button class="track-btn" id="cast-btn" onclick="openCast()" title="Enviar a Chromecast">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
+        Cast</button>
+      <button class="track-btn" onclick="openExternal()" title="Abrir en VLC / MX Player">▶ Externo</button>
     </div>
 
     <div id="live-loading">
       <div class="spin"></div>
       <p>Conectando al canal…</p>
+    </div>
+
+    <div id="cast-bar">
+      <span>📺 <span id="cast-device">Chromecast</span></span>
+      <button onclick="castSeekBy(-10)">−10s</button>
+      <button id="cast-play-btn" onclick="castTogglePlay()">⏸ Pausa</button>
+      <button onclick="castSeekBy(10)">+10s</button>
+      <button onclick="castStop()">Detener</button>
     </div>
 
     <div id="eov">
@@ -1147,6 +1164,115 @@ async function openExternal(){
     const detail = (e && (e.message || e.errorMessage)) || 'error desconocido';
     showToast('Externo: ' + detail + (copied ? ' · URL copiada: pégala en VLC (Medio → Flujo de red)' : ''), 'err', 9000);
   }
+}
+
+// ══════════════════════════════════════════════
+// CHROMECAST (plugin nativo Google Cast)
+// ══════════════════════════════════════════════
+const Cast = { connected:false, playing:false, position:0, posAt:0, listening:false };
+
+function castPlugin(){
+  const Cap = window.Capacitor;
+  return (Cap && Cap.Plugins && Cap.Plugins.Chromecast) || null;
+}
+
+function castContentType(url){
+  const clean = (url||'').split('?')[0].toLowerCase();
+  if (clean.endsWith('.m3u8')) return 'application/x-mpegURL';
+  if (clean.endsWith('.mp4') || clean.endsWith('.m4v')) return 'video/mp4';
+  if (clean.endsWith('.webm')) return 'video/webm';
+  if (clean.endsWith('.mkv')) return 'video/x-matroska';
+  if (clean.endsWith('.ts')) return 'video/mp2t';
+  if (clean.endsWith('.mp3')) return 'audio/mpeg';
+  return 'video/mp4';
+}
+
+function castCurrentPosition(){
+  if (!Cast.playing) return Cast.position;
+  return Cast.position + (Date.now() - Cast.posAt) / 1000;
+}
+
+function onCastState(e){
+  if (!e) return;
+  Cast.connected = !!e.connected;
+  if (typeof e.playing === 'boolean') Cast.playing = e.playing;
+  if (typeof e.position === 'number') { Cast.position = e.position; Cast.posAt = Date.now(); }
+
+  const bar = document.getElementById('cast-bar');
+  const btn = document.getElementById('cast-btn');
+  if (bar) bar.classList.toggle('show', Cast.connected);
+  if (btn) btn.classList.toggle('cast-on', Cast.connected);
+  if (e.deviceName) document.getElementById('cast-device').textContent = e.deviceName;
+  const playBtn = document.getElementById('cast-play-btn');
+  if (playBtn) playBtn.textContent = Cast.playing ? '⏸ Pausa' : '▶ Play';
+
+  if (e.state === 'playing' || e.state === 'loading') {
+    try { S.vjs && S.vjs.pause(); } catch(_){}
+  }
+  if (e.state === 'playing') showToast('Reproduciendo en ' + (e.deviceName || 'Chromecast'));
+  if (e.state === 'error' && e.message) showToast(e.message, 'err', 9000);
+  if (e.state === 'disconnected') { Cast.playing = false; showToast('Chromecast desconectado'); }
+}
+
+async function ensureCastListener(){
+  const plugin = castPlugin();
+  if (!plugin || Cast.listening || typeof plugin.addListener !== 'function') return;
+  Cast.listening = true;
+  try { await plugin.addListener('castState', onCastState); } catch(_){ Cast.listening = false; }
+}
+
+async function openCast(){
+  if (!S.pUrl) return;
+  if (!IS_NATIVE) { showToast('Chromecast solo está disponible en la app Android', 'err'); return; }
+  const plugin = castPlugin();
+  if (!plugin) { showToast('Plugin Chromecast no disponible en esta versión', 'err'); return; }
+  await ensureCastListener();
+
+  const isLive = S.pType === 'live';
+  let position = 0;
+  try { if (!isLive && S.vjs) position = S.vjs.currentTime() || 0; } catch(_){}
+
+  const contentType = castContentType(S.pUrl);
+  if (contentType === 'video/x-matroska') {
+    showToast('Ojo: los MKV suelen no funcionar en Chromecast; si falla, usa Externo (VLC)', 'err', 7000);
+  }
+  try {
+    await plugin.cast({
+      url: S.pUrl,
+      title: S.pTitle || '',
+      poster: S.pIcon || '',
+      contentType,
+      position,
+      live: isLive
+    });
+  } catch(e) {
+    showToast('Cast: ' + ((e && (e.message || e.errorMessage)) || 'error desconocido'), 'err', 9000);
+  }
+}
+
+async function castTogglePlay(){
+  const plugin = castPlugin(); if (!plugin) return;
+  try {
+    if (Cast.playing) { await plugin.pause(); Cast.playing = false; }
+    else { await plugin.play(); Cast.playing = true; Cast.posAt = Date.now(); }
+    onCastState({ connected: Cast.connected, playing: Cast.playing });
+  } catch(e) { showToast('Cast: ' + ((e && e.message) || 'error'), 'err'); }
+}
+
+async function castSeekBy(delta){
+  const plugin = castPlugin(); if (!plugin) return;
+  const target = Math.max(0, castCurrentPosition() + delta);
+  try {
+    await plugin.seek({ position: target });
+    Cast.position = target; Cast.posAt = Date.now();
+  } catch(e) { showToast('Cast: ' + ((e && e.message) || 'error'), 'err'); }
+}
+
+async function castStop(){
+  const plugin = castPlugin(); if (!plugin) return;
+  try { await plugin.stop(); } catch(_){}
+  Cast.connected = false; Cast.playing = false;
+  onCastState({ connected:false, playing:false, state:'disconnected' });
 }
 
 // ══════════════════════════════════════════════
