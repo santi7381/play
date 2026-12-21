@@ -1,10 +1,20 @@
 package com.streamvault.cast;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
+import android.widget.ArrayAdapter;
 
-import androidx.mediarouter.app.MediaRouteChooserDialog;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.mediarouter.media.MediaRouteSelector;
+import androidx.mediarouter.media.MediaRouter;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -113,14 +123,22 @@ public class ChromecastPlugin extends Plugin {
 
     @Override
     public void load() {
+        // La inicialización de Cast se hace de forma perezosa en cast(),
+        // en el hilo principal, para no arriesgar un cierre al arrancar.
+    }
+
+    /** Inicializa CastContext si aún no lo está. Devuelve null si todo va bien. */
+    private String ensureCast() {
+        if (available && sessionManager != null) return null;
         try {
             castContext = CastContext.getSharedInstance(getContext());
             sessionManager = castContext.getSessionManager();
             sessionManager.addSessionManagerListener(sessionListener, CastSession.class);
             available = true;
-        } catch (Exception e) {
-            // Sin Google Play Services no hay Cast; la app sigue funcionando
+            return null;
+        } catch (Throwable t) {
             available = false;
+            return "Chromecast no disponible: " + t.getMessage();
         }
     }
 
@@ -232,7 +250,7 @@ public class ChromecastPlugin extends Plugin {
                                     + "Prueba con el botón Externo (VLC).");
                 }
             });
-        } catch (Exception e) {
+        } catch (Throwable e) {
             emitState("error", "Error al enviar al Chromecast: " + e.getMessage());
         }
     }
@@ -252,10 +270,6 @@ public class ChromecastPlugin extends Plugin {
      */
     @PluginMethod
     public void cast(PluginCall call) {
-        if (!available) {
-            call.reject("Chromecast no disponible en este dispositivo");
-            return;
-        }
         String url = call.getString("url");
         if (url == null || url.isEmpty()) {
             call.reject("URL vacía");
@@ -270,13 +284,6 @@ public class ChromecastPlugin extends Plugin {
         Boolean live = call.getBoolean("live", false);
         pendingLive = live != null && live;
 
-        CastSession session = currentSession();
-        if (session != null && session.isConnected()) {
-            loadPending(session);
-            call.resolve();
-            return;
-        }
-
         Activity activity = getActivity();
         if (activity == null) {
             call.reject("Sin actividad para mostrar el selector Cast");
@@ -284,18 +291,91 @@ public class ChromecastPlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             try {
-                MediaRouteSelector selector = new MediaRouteSelector.Builder()
-                        .addControlCategory(CastMediaControlIntent.categoryForCast(
-                                CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
-                        .build();
-                MediaRouteChooserDialog dialog = new MediaRouteChooserDialog(activity);
-                dialog.setRouteSelector(selector);
-                dialog.show();
+                String error = ensureCast();
+                if (error != null) {
+                    call.reject(error);
+                    return;
+                }
+                // Android 13+: descubrimiento Cast necesita este permiso
+                if (Build.VERSION.SDK_INT >= 33
+                        && ContextCompat.checkSelfPermission(activity,
+                                Manifest.permission.NEARBY_WIFI_DEVICES)
+                                != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(activity,
+                            new String[]{Manifest.permission.NEARBY_WIFI_DEVICES}, 4711);
+                }
+                CastSession session = currentSession();
+                if (session != null && session.isConnected()) {
+                    loadPending(session);
+                    call.resolve();
+                    return;
+                }
+                showDevicePicker(activity);
                 call.resolve();
-            } catch (Exception e) {
-                call.reject("No se pudo abrir el selector Cast: " + e.getMessage());
+            } catch (Throwable t) {
+                call.reject("No se pudo abrir el selector Cast: " + t.getMessage());
             }
         });
+    }
+
+    /**
+     * Selector propio de dispositivos Cast (AlertDialog + MediaRouter).
+     * Evita MediaRouteChooserDialog, que puede cerrar la app si el tema
+     * de la actividad no es AppCompat.
+     */
+    private void showDevicePicker(Activity activity) {
+        MediaRouteSelector selector = new MediaRouteSelector.Builder()
+                .addControlCategory(CastMediaControlIntent.categoryForCast(
+                        CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
+                .build();
+        MediaRouter router = MediaRouter.getInstance(activity);
+        List<MediaRouter.RouteInfo> routes = new ArrayList<>();
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                activity, android.R.layout.simple_list_item_1, new ArrayList<>());
+
+        Runnable refresh = () -> {
+            routes.clear();
+            adapter.clear();
+            for (MediaRouter.RouteInfo route : router.getRoutes()) {
+                if (!route.isDefault() && !route.isBluetooth()
+                        && route.matchesSelector(selector)) {
+                    routes.add(route);
+                    adapter.add(route.getName());
+                }
+            }
+            if (routes.isEmpty()) {
+                adapter.add("Buscando dispositivos… (misma Wi-Fi)");
+            }
+            adapter.notifyDataSetChanged();
+        };
+
+        MediaRouter.Callback callback = new MediaRouter.Callback() {
+            @Override public void onRouteAdded(MediaRouter r, MediaRouter.RouteInfo route) { refresh.run(); }
+            @Override public void onRouteRemoved(MediaRouter r, MediaRouter.RouteInfo route) { refresh.run(); }
+            @Override public void onRouteChanged(MediaRouter r, MediaRouter.RouteInfo route) { refresh.run(); }
+        };
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("Enviar a…")
+                .setAdapter(adapter, (d, which) -> {
+                    if (which < routes.size()) {
+                        try {
+                            router.selectRoute(routes.get(which));
+                        } catch (Throwable t) {
+                            emitState("error", "No se pudo conectar: " + t.getMessage());
+                        }
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            try { router.removeCallback(callback); } catch (Throwable ignored) {}
+        });
+        router.addCallback(selector, callback,
+                MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY
+                        | MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN);
+        refresh.run();
+        dialog.show();
     }
 
     @PluginMethod
