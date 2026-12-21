@@ -26,6 +26,7 @@ introduces servidor, usuario y contraseña y se guardan solo en el dispositivo.
 
 - `index.html` — toda la app (HTML/CSS/JS); es la fuente de verdad. `www/index.html` es su copia para Capacitor: edita solo el de la raíz y copia el resultado a `www/` antes de subir (deben quedar idénticos).
 - `plugins/chromecast/` — plugin nativo local de Chromecast (Google Cast SDK, receptor por defecto). Capacitor lo descubre solo al sincronizar.
+- `plugins/nativeplayer/` — reproductor nativo Media3/ExoPlayer: pistas de audio/subtítulos, PiP, doble toque ±10s y Cast. El reproductor web (Video.js) queda de respaldo.
 - `capacitor.config.json` — configuración (HTTP permitido; las peticiones usan `fetch` del WebView y HTTP nativo solo como respaldo)
 - `android-overlay/java/` — plugin nativo "ExternalPlayer" (abre VLC / MX Player) y `MainActivity`
 - `.github/workflows/build-apk.yml` — compila el APK en la nube

@@ -1,0 +1,1 @@
+{"capacitor":{"android":{"src":"android"}},"description":"Reproductor nativo Media3/ExoPlayer con pistas, PiP y Cast para StreamVault","license":"MIT","main":"index.js","name":"capacitor-native-player-local","version":"1.0.0"}

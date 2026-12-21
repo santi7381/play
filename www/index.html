@@ -1043,7 +1043,36 @@ function playLive(item){
 // ══════════════════════════════════════════════
 // PLAYER — openPlayer
 // ══════════════════════════════════════════════
-function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidates=null, candidateIdx=0){
+function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidates=null, candidateIdx=0, forceWeb=false){
+  // Reproductor nativo (Media3): pistas de audio/subs, PiP y Cast.
+  // El reproductor web queda como respaldo si el plugin no está.
+  const NP = (!forceWeb && candidateIdx===0 && IS_NATIVE && window.Capacitor
+    && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePlayer) || null;
+  if (NP) {
+    S.pUrl = url; S.pTitle = title||''; S.pCandidates = urlCandidates || null;
+    S.pType = type; S.pItemId = itemId;
+    NP.play({
+      url,
+      title: subtitle ? `${title} · ${subtitle}` : (title||''),
+      poster: S.pIcon || '',
+      position: startSec || 0,
+      live: type==='live',
+      candidates: urlCandidates || [url]
+    }).then(res=>{
+      if (type!=='live' && itemId && res && res.duration>0 && res.position>5) {
+        S.prog[itemId] = { pos: res.position,
+          pct: Math.round(res.position/res.duration*100),
+          type, name:title, sub:subtitle, icon:S.pIcon, url, t:Date.now() };
+        try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
+        renderCW();
+      }
+    }).catch(e=>{
+      console.error('[NativePlayer]', e);
+      showToast('Reproductor nativo no disponible; usando el integrado', 'err');
+      openPlayer(url, title, subtitle, type, itemId, startSec, urlCandidates, candidateIdx, true);
+    });
+    return;
+  }
   const ov=document.getElementById('pov'); ov.classList.add('open');
   document.getElementById('ptitle').textContent = title||'';
   document.getElementById('psub').textContent   = subtitle||'';
