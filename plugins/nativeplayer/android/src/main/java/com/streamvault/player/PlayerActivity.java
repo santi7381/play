@@ -209,6 +209,8 @@ public class PlayerActivity extends Activity {
 
         Button btnBack = findViewById(R.id.btn_back);
         btnBack.setOnClickListener(v -> finishWithResult());
+        Button btnSubs = findViewById(R.id.btn_subs);
+        btnSubs.setOnClickListener(v -> showSubsDialog());
         Button btnCast = findViewById(R.id.btn_cast);
         btnCast.setOnClickListener(v -> openCast());
         Button btnExternal = findViewById(R.id.btn_external);
@@ -253,6 +255,89 @@ public class PlayerActivity extends Activity {
         player.setMediaItem(builder.build(), positionMs);
         player.prepare();
         player.play();
+    }
+
+
+    private String subLabel(Format format, int index) {
+        StringBuilder sb = new StringBuilder();
+        if (format.label != null && !format.label.isEmpty()) {
+            sb.append(format.label);
+        } else if (format.language != null && !format.language.isEmpty()
+                && !"und".equals(format.language)) {
+            String name = new Locale(format.language)
+                    .getDisplayLanguage(new Locale("es"));
+            sb.append(name != null && !name.isEmpty() ? name : format.language);
+        } else {
+            sb.append("Subtítulos ").append(index + 1);
+        }
+        if (format.codecs != null && !format.codecs.isEmpty()) {
+            sb.append(" · ").append(format.codecs);
+        }
+        return sb.toString();
+    }
+
+    private void showSubsDialog() {
+        try {
+            Tracks tracks = player.getCurrentTracks();
+            List<Tracks.Group> groups = new ArrayList<>();
+            for (Tracks.Group group : tracks.getGroups()) {
+                if (group.getType() == C.TRACK_TYPE_TEXT) groups.add(group);
+            }
+            if (groups.isEmpty()) {
+                toast("Este vídeo no trae subtítulos");
+                return;
+            }
+            List<String> labels = new ArrayList<>();
+            List<int[]> options = new ArrayList<>();
+            labels.add("Desactivados");
+            options.add(new int[]{-1, -1});
+            int checked = 0;
+            int counter = 0;
+            for (int gi = 0; gi < groups.size(); gi++) {
+                Tracks.Group group = groups.get(gi);
+                for (int i = 0; i < group.length; i++) {
+                    boolean supported = group.isTrackSupported(i);
+                    String label = subLabel(group.getTrackFormat(i), counter++);
+                    if (!supported) label += " (no compatible)";
+                    if (group.isTrackSelected(i)) checked = labels.size();
+                    labels.add(label);
+                    options.add(new int[]{gi, i});
+                }
+            }
+            final int checkedFinal = checked;
+            new AlertDialog.Builder(this,
+                    android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle("Subtítulos")
+                    .setSingleChoiceItems(labels.toArray(new String[0]), checkedFinal,
+                            (dialog, which) -> {
+                                try {
+                                    int[] opt = options.get(which);
+                                    androidx.media3.common.TrackSelectionParameters.Builder b =
+                                            player.getTrackSelectionParameters().buildUpon();
+                                    if (opt[0] == -1) {
+                                        b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                                .clearOverridesOfType(C.TRACK_TYPE_TEXT);
+                                    } else if (!groups.get(opt[0]).isTrackSupported(opt[1])) {
+                                        toast("Esa pista de subtítulos no es compatible");
+                                        dialog.dismiss();
+                                        return;
+                                    } else {
+                                        b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                .setOverrideForType(new TrackSelectionOverride(
+                                                        groups.get(opt[0]).getMediaTrackGroup(),
+                                                        opt[1]));
+                                    }
+                                    player.setTrackSelectionParameters(b.build());
+                                } catch (Throwable t) {
+                                    toast("No se pudo cambiar: " + t.getMessage());
+                                }
+                                dialog.dismiss();
+                            })
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+        } catch (Throwable t) {
+            toast("No se pudieron mostrar los subtítulos: " + t.getMessage());
+        }
     }
 
     private void hideSystemBars() {

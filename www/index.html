@@ -736,9 +736,11 @@ function renderCW() {
   const entries = Object.entries(S.prog)
     .filter(([,p])=>p && p.pct<96 && p.url)
     .sort((a,b)=>(b[1].t||0)-(a[1].t||0));
-  if (!entries.length) return;
   const row = document.getElementById('cwrow');
-  document.getElementById('cwsec').style.display = 'block';
+  const sec = document.getElementById('cwsec');
+  if (!row || !sec) return;
+  if (!entries.length) { sec.style.display = 'none'; row.innerHTML=''; return; }
+  sec.style.display = 'block';
   row.innerHTML='';
   entries.slice(0,12).forEach(([id,p])=>{
     const d = document.createElement('div');
@@ -883,6 +885,7 @@ function goTab(t){
   document.querySelector(`.tb[data-t="${t}"]`)?.classList.add('on');
   window.scrollTo(0,0);
   if (t==='fav') renderFavs();
+  if (t==='home') renderCW();
 }
 
 // ══════════════════════════════════════════════
@@ -1052,6 +1055,15 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
     S.pUrl = url; S.pTitle = title||''; S.pCandidates = urlCandidates || null;
     S.pType = type; S.pItemId = itemId;
     S.nativeProgCtx = { itemId, type, title, subtitle, url };
+    // Registrar en "Seguir viendo" desde el inicio, aunque luego falle
+    // el aviso de progreso o el resultado al cerrar
+    if (type!=='live' && itemId) {
+      const prev = S.prog[itemId];
+      S.prog[itemId] = { pos: startSec || (prev && prev.pos) || 1,
+        pct: (prev && prev.pct) || 1,
+        type, name:title, sub:subtitle, icon:S.pIcon, url, t:Date.now() };
+      try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
+    }
     if (!S.nativeProgListening && typeof NP.addListener === 'function') {
       S.nativeProgListening = true;
       NP.addListener('progress', (res)=>{
@@ -1079,8 +1091,8 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
           pct: Math.round(res.position/res.duration*100),
           type, name:title, sub:subtitle, icon:S.pIcon, url, t:Date.now() };
         try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
-        renderCW();
       }
+      renderCW();
     }).catch(e=>{
       console.error('[NativePlayer]', e);
       showToast('Reproductor nativo no disponible; usando el integrado', 'err');
