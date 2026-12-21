@@ -130,6 +130,17 @@ input, select{font-family:inherit}
 .favbtn{position:absolute;top:6px;right:6px;z-index:3;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.25)}
 .favbtn.on{color:#ff4757;border-color:#ff4757}
 .empty-hint{color:#888;font-size:13px;padding:4px 0 8px}
+.dlrow{display:flex;gap:12px;align-items:center;padding:12px 16px;margin:0 16px 10px;background:var(--card);border-radius:10px}
+.dlrow img{width:54px;height:80px;object-fit:cover;border-radius:6px;background:#222}
+.dlinfo{flex:1;min-width:0}
+.dltitle{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlsub{font-size:12px;color:#999;margin-top:2px}
+.dlbar{height:5px;background:#2a2a2a;border-radius:3px;margin-top:8px}
+.dlfill{height:100%;background:var(--red);border-radius:3px;transition:width .4s}
+.dlbtns{display:flex;flex-direction:column;gap:8px}
+.dlbtns button{padding:7px 14px;border-radius:6px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:600}
+.dlbtns button.play{background:var(--red)}
+.epdl{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
 #th{padding-top:14px}
 
 /* ── LAYOUT + SIDEBAR ── */
@@ -305,6 +316,7 @@ input, select{font-family:inherit}
       <button class="tb"    data-t="vod"   onclick="goTab('vod')">Películas</button>
       <button class="tb"    data-t="series"onclick="goTab('series')">Series</button>
       <button class="tb"    data-t="fav"   onclick="goTab('fav')">Favoritos</button>
+      <button class="tb"    data-t="dl"    onclick="goTab('dl')">Descargas</button>
     </div>
   </div>
   <div class="nright">
@@ -402,6 +414,11 @@ input, select{font-family:inherit}
     <h2>Mis favoritos</h2>
     <div id="fgrid" class="gp"></div>
   </div>
+
+  <div id="td" class="tv">
+    <div class="sec"><h2 class="sech">Descargas</h2></div>
+    <div id="dllist"></div>
+  </div>
 </div>
 
 <!-- MODAL -->
@@ -425,6 +442,7 @@ input, select{font-family:inherit}
         <button id="mplaybtn" class="bp">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="white"><polygon points="5,3 19,12 5,21"/></svg>Reproducir
         </button>
+        <button id="mdlbtn" class="bfav">⬇ Descargar</button>
         <button id="mfavbtn" class="bfav">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           <span id="favlbl">Añadir a favoritos</span>
@@ -846,6 +864,118 @@ function renderGrid(type, clean=false) {
 // ══════════════════════════════════════════════
 let searchTimer;
 
+
+// ══════════════════════════════════════════════
+// DESCARGAS OFFLINE
+// ══════════════════════════════════════════════
+function downloadsPlugin(){
+  const Cap=window.Capacitor;
+  return (Cap && Cap.Plugins && Cap.Plugins.Downloads) || null;
+}
+function loadDownloads(){
+  try{ return JSON.parse(localStorage.getItem('sv_downloads')||'[]'); }catch(_){ return []; }
+}
+function saveDownloads(list){
+  try{ localStorage.setItem('sv_downloads',JSON.stringify(list)); }catch(_){}
+}
+let dlTimer=null;
+
+async function startDownload({key,title,sub,icon,url,ext,type}){
+  const plugin=downloadsPlugin();
+  if (!IS_NATIVE || !plugin){ showToast('Descargas solo en la app Android','err'); return; }
+  const list=loadDownloads();
+  if (list.some(d=>d.key===key)){ showToast('Ya está en Descargas'); goTab('dl'); return; }
+  const safe=(title+(sub?' '+sub:'')).replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,60)||key;
+  const fileName=`${safe}.${ext||'mp4'}`;
+  try{
+    const res=await plugin.start({url,title:title+(sub?' · '+sub:''),fileName});
+    list.unshift({key,id:res.id,title,sub:sub||'',icon:icon||'',type,
+      filePath:res.filePath,fileUri:res.fileUri,ext:ext||'mp4',t:Date.now()});
+    saveDownloads(list);
+    showToast('Descargando… míralo en Descargas','ok');
+    pollDownloads();
+  }catch(e){
+    showToast('Descarga: '+((e&&(e.message||e.errorMessage))||'error'),'err',9000);
+  }
+}
+
+function fmtMB(bytes){
+  if (!bytes || bytes<0) return '?';
+  return (bytes/1048576).toFixed(bytes>104857600?0:1)+' MB';
+}
+
+async function refreshDownloadStates(){
+  const plugin=downloadsPlugin();
+  const list=loadDownloads();
+  if (!plugin || !list.length) return list;
+  try{
+    const res=await plugin.status({ids:list.map(d=>d.id)});
+    const byId={};
+    (res.downloads||[]).forEach(d=>{ byId[d.id]=d; });
+    list.forEach(d=>{
+      const st=byId[d.id];
+      if (st){ d.status=st.status; d.downloaded=st.downloaded; d.total=st.total;
+        if (st.localUri) d.fileUri=st.localUri; }
+    });
+    saveDownloads(list);
+  }catch(_){}
+  return list;
+}
+
+function pollDownloads(){
+  clearInterval(dlTimer);
+  dlTimer=setInterval(async()=>{
+    const list=await refreshDownloadStates();
+    if (S.tab==='dl') renderDownloads(false);
+    if (!list.some(d=>['pending','running','paused'].includes(d.status))){
+      clearInterval(dlTimer);
+    }
+  },2000);
+}
+
+async function renderDownloads(refresh=true){
+  const wrap=document.getElementById('dllist'); if(!wrap) return;
+  const list=refresh?await refreshDownloadStates():loadDownloads();
+  if (!list.length){
+    wrap.innerHTML='<div class="sec"><p class="empty-hint">No tienes descargas. En la ficha de una película o en un episodio toca ⬇ para guardarlos y verlos sin conexión.</p></div>';
+    return;
+  }
+  wrap.innerHTML='';
+  list.forEach(d=>{
+    const pct=d.total>0?Math.min(100,Math.round(d.downloaded/d.total*100)):0;
+    const stateTxt=d.status==='successful'?'Descargada · '+fmtMB(d.total)
+      : d.status==='failed'?'Error en la descarga'
+      : d.status==='paused'?'Pausada · '+pct+'%'
+      : 'Descargando · '+pct+'% ('+fmtMB(d.downloaded)+' de '+fmtMB(d.total)+')';
+    const row=document.createElement('div'); row.className='dlrow';
+    row.innerHTML=`<img src="${esc(d.icon)}" alt="" onerror="this.style.background='#222'">
+      <div class="dlinfo">
+        <div class="dltitle">${esc(d.title)}${d.sub?' · '+esc(d.sub):''}</div>
+        <div class="dlsub">${esc(stateTxt)}</div>
+        ${d.status!=='successful'?`<div class="dlbar"><div class="dlfill" style="width:${pct}%"></div></div>`:''}
+      </div>
+      <div class="dlbtns">
+        ${d.status==='successful'?'<button class="play">▶ Ver</button>':''}
+        <button class="del">Borrar</button>
+      </div>`;
+    const playBtn=row.querySelector('.play');
+    if (playBtn) playBtn.onclick=()=>{
+      S.pIcon=d.icon||'';
+      const saved=S.prog[d.key];
+      openPlayer(d.fileUri,d.title,d.sub||'',d.type||'vod',d.key,saved?saved.pos:0);
+    };
+    row.querySelector('.del').onclick=async()=>{
+      const plugin=downloadsPlugin();
+      try{ if(plugin) await plugin.remove({id:d.id,filePath:d.filePath}); }catch(_){}
+      saveDownloads(loadDownloads().filter(x=>x.key!==d.key));
+      renderDownloads(false);
+      showToast('Descarga borrada');
+    };
+    wrap.appendChild(row);
+  });
+  if (list.some(d=>['pending','running','paused'].includes(d.status))) pollDownloads();
+}
+
 function isFav(item,type){ return S.favs.some(f=>f.id===favId(item,type)); }
 
 function addFavBtn(card,item,type){
@@ -960,11 +1090,12 @@ function goTab(t){
   document.getElementById('navTabs').classList.remove('open');
   document.querySelectorAll('.tv').forEach(el=>el.classList.remove('on'));
   document.querySelectorAll('.tb').forEach(el=>el.classList.remove('on'));
-  const tabId = t==='home'?'th':t==='live'?'tl':t==='vod'?'tv':t==='series'?'ts':'tf';
+  const tabId = t==='home'?'th':t==='live'?'tl':t==='vod'?'tv':t==='series'?'ts':t==='dl'?'td':'tf';
   document.getElementById(tabId).classList.add('on');
   document.querySelector(`.tb[data-t="${t}"]`)?.classList.add('on');
   window.scrollTo(0,0);
   if (t==='fav') renderFavs();
+  if (t==='dl') renderDownloads();
   if (t==='home'){ renderCW(); renderHomeFavs(); }
 }
 
@@ -997,6 +1128,13 @@ async function openModal(item, type){
   document.getElementById('mmeta').innerHTML=meta;
 
   document.getElementById('mplaybtn').onclick=()=>{ closeModal(); playVOD(item,type); };
+  const dlBtn=document.getElementById('mdlbtn');
+  dlBtn.style.display = isSeries?'none':'inline-flex';
+  dlBtn.onclick=()=>{
+    const ext=item._ext||item.container_extension||'mp4';
+    startDownload({ key:'m'+item.stream_id, title:name, sub:'', icon,
+      url:vodURL(item.stream_id,ext), ext, type:'vod' });
+  };
   refreshFavBtn(item);
   document.getElementById('mfavbtn').onclick=()=>toggleFav(item,type);
 
@@ -1052,7 +1190,14 @@ function renderEps(eps, seriesItem){
         ${inf.plot?`<div class="epplot">${esc(inf.plot)}</div>`:''}
         ${inf.duration?`<div class="epdur">${esc(inf.duration)}</div>`:''}
       </div>
+      <button class="epdl" title="Descargar episodio">⬇</button>
       <div class="epplay"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></svg></div>`;
+    row.querySelector('.epdl').onclick=(e)=>{
+      e.stopPropagation();
+      startDownload({ key:'ep'+ep.id, title:seriesItem.name,
+        sub:`T${ep.season}·E${ep.episode_num}`, icon:thumb,
+        url:epURL(ep.id,ext), ext, type:'series' });
+    };
     row.onclick=()=>{
       closeModal();
       S.pIcon = thumb;

@@ -1,0 +1,1 @@
+{"capacitor":{"android":{"src":"android"}},"description":"Descargas offline con DownloadManager para StreamVault","license":"MIT","main":"index.js","name":"capacitor-downloads-local","version":"1.0.0"}

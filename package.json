@@ -11,7 +11,8 @@
     "@capacitor/app": "^6.0.1",
     "@capacitor/core": "^6.1.2",
     "capacitor-chromecast-local": "file:plugins/chromecast",
-    "capacitor-native-player-local": "file:plugins/nativeplayer"
+    "capacitor-native-player-local": "file:plugins/nativeplayer",
+    "capacitor-downloads-local": "file:plugins/downloads"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"
