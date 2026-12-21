@@ -140,6 +140,13 @@ input, select{font-family:inherit}
 .dlbtns{display:flex;flex-direction:column;gap:8px}
 .dlbtns button{padding:7px 14px;border-radius:6px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:600}
 .dlbtns button.play{background:var(--red)}
+.epprog{height:4px;background:#2a2a2a;border-radius:2px;margin-top:6px}
+.epprogfill{height:100%;background:var(--red);border-radius:2px}
+.epstate{font-size:11px;margin-top:4px}
+.epstate.done{color:#4caf50}
+.epstate.part{color:#ffb74d}
+.epseen{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);color:#888;font-size:15px}
+.epseen.on{background:#2e7d32;color:#fff}
 .epdl{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
 #th{padding-top:14px}
 
@@ -1229,6 +1236,15 @@ async function openModal(item, type){
   const dlBtn=document.getElementById('mdlbtn');
   dlBtn.style.display = isSeries?'none':'inline-flex';
   dlBtn.onclick=()=>downloadMovie(item,name,icon);
+  const mp=S.prog['m'+item.stream_id];
+  const playBtn=document.getElementById('mplaybtn');
+  if (!isSeries && mp && (mp.pct||0)>2 && (mp.pct||0)<92){
+    playBtn.innerHTML='▶ Seguir viendo ('+mp.pct+'%)';
+  } else if (!isSeries && mp && (mp.pct||0)>=92){
+    playBtn.innerHTML='▶ Ver otra vez · ✓ vista';
+  } else {
+    playBtn.innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="white"><polygon points="5,3 19,12 5,21"/></svg>Reproducir';
+  }
   refreshFavBtn(item);
   document.getElementById('mfavbtn').onclick=()=>toggleFav(item,type);
 
@@ -1267,15 +1283,37 @@ async function loadSeries(item){
   } catch(e){ bar.innerHTML='<p style="color:#555;font-size:12px">Error al cargar.</p>'; console.error(e); }
 }
 
+function epState(ep){
+  const p=S.prog['ep'+ep.id];
+  if (!p) return null;
+  if (p.seen || (p.pct||0)>=92) return {done:true,pct:100};
+  if ((p.pct||0)>2) return {done:false,pct:p.pct,pos:p.pos,dur:p.dur};
+  return null;
+}
+function fmtMin(sec){
+  if (!sec || sec<0) return '';
+  const m=Math.round(sec/60);
+  return m>=60 ? Math.floor(m/60)+'h '+(m%60)+'min' : m+' min';
+}
 function renderEps(eps, seriesItem){
   const list=document.getElementById('eplist'); list.innerHTML='';
   if (!eps.length){ list.innerHTML='<p style="color:#555;font-size:12px;padding:10px 0">Sin episodios en esta temporada.</p>'; return; }
+  const seenCount=eps.filter(ep=>{const st=epState(ep);return st&&st.done;}).length;
+  const head=document.createElement('div');
+  head.style.cssText='color:#999;font-size:12px;padding:8px 2px 2px';
+  head.textContent=`${seenCount} de ${eps.length} episodios vistos en esta temporada`;
+  list.appendChild(head);
   const frag=document.createDocumentFragment();
   eps.forEach(ep=>{
     const inf=ep.info||{};
     const thumb=inf.movie_image||inf.cover_big||inf.cover||seriesItem.cover||'';
     const title=ep.title||ep.name||`Episodio ${ep.episode_num}`;
     const ext=ep.container_extension||'mkv';
+    const st=epState(ep);
+    const stateHtml = !st ? ''
+      : st.done ? '<div class="epstate done">✓ Visto</div>'
+      : `<div class="epstate part">Vas por el ${st.pct}%${st.dur?' · te quedan '+fmtMin(st.dur-st.pos):''}</div>
+         <div class="epprog"><div class="epprogfill" style="width:${st.pct}%"></div></div>`;
     const row=document.createElement('div'); row.className='eprow';
     row.innerHTML=`
       <img class="epthumb" src="${esc(thumb)}" alt="" loading="lazy" onerror="this.style.background='#222'">
@@ -1283,9 +1321,25 @@ function renderEps(eps, seriesItem){
         <div class="eptitle">${ep.episode_num?esc(ep.episode_num)+'. ':''}${esc(title)}</div>
         ${inf.plot?`<div class="epplot">${esc(inf.plot)}</div>`:''}
         ${inf.duration?`<div class="epdur">${esc(inf.duration)}</div>`:''}
+        ${stateHtml}
       </div>
+      <button class="epseen ${st&&st.done?'on':''}" title="Marcar como visto / no visto">✓</button>
       <button class="epdl" title="Descargar episodio">⬇</button>
       <div class="epplay"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></svg></div>`;
+    row.querySelector('.epseen').onclick=(e)=>{
+      e.stopPropagation();
+      const key='ep'+ep.id; const cur=S.prog[key];
+      if (cur && (cur.seen || (cur.pct||0)>=92)){
+        delete S.prog[key];
+        showToast('Marcado como no visto');
+      } else {
+        S.prog[key]={pos:0,pct:100,seen:true,type:'series',name:seriesItem.name,
+          sub:`T${ep.season}·E${ep.episode_num}`,icon:thumb,url:'',t:Date.now()};
+        showToast('Marcado como visto ✓');
+      }
+      try{ localStorage.setItem('sv_prog',JSON.stringify(S.prog)); }catch(_){}
+      renderEps(eps,seriesItem); renderCW();
+    };
     row.querySelector('.epdl').onclick=(e)=>{
       e.stopPropagation();
       downloadEpisode(ep,seriesItem,thumb);
@@ -1293,7 +1347,9 @@ function renderEps(eps, seriesItem){
     row.onclick=()=>{
       closeModal();
       S.pIcon = thumb;
-      openPlayer(epURL(ep.id,ext), seriesItem.name, `T${ep.season}·E${ep.episode_num}`, 'series', 'ep'+ep.id);
+      const saved=S.prog['ep'+ep.id];
+      const start=(saved && !saved.seen && (saved.pct||0)<92)?saved.pos:0;
+      openPlayer(epURL(ep.id,ext), seriesItem.name, `T${ep.season}·E${ep.episode_num}`, 'series', 'ep'+ep.id, start);
     };
     frag.appendChild(row);
   });
@@ -1389,7 +1445,7 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
         if (!ctx || ctx.type==='live' || !ctx.itemId || !res) return;
         if (res.duration>0 && res.position>5) {
           S.prog[ctx.itemId] = { pos: res.position,
-            pct: Math.round(res.position/res.duration*100),
+            pct: Math.round(res.position/res.duration*100), dur: res.duration,
             type: ctx.type, name: ctx.title, sub: ctx.subtitle,
             icon: S.pIcon, url: ctx.url, t: Date.now() };
           try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
@@ -1406,7 +1462,7 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
     }).then(res=>{
       if (type!=='live' && itemId && res && res.duration>0 && res.position>5) {
         S.prog[itemId] = { pos: res.position,
-          pct: Math.round(res.position/res.duration*100),
+          pct: Math.round(res.position/res.duration*100), dur: res.duration,
           type, name:title, sub:subtitle, icon:S.pIcon, url, t:Date.now() };
         try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
       }
@@ -1503,7 +1559,7 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
     S.progTimer=setInterval(()=>{
       const pos=player.currentTime?.()||0, dur=player.duration?.()||0;
       if (dur>0&&pos>5){
-        S.prog[itemId]={pos,pct:Math.round(pos/dur*100),type,name:title,sub:subtitle,icon:S.pIcon,url,t:Date.now()};
+        S.prog[itemId]={pos,pct:Math.round(pos/dur*100),dur,type,name:title,sub:subtitle,icon:S.pIcon,url,t:Date.now()};
         try{ localStorage.setItem('sv_prog',JSON.stringify(S.prog)); }catch(_){}
       }
     }, 5000);
