@@ -24,7 +24,7 @@ introduces servidor, usuario y contraseña y se guardan solo en el dispositivo.
 
 ## Estructura
 
-- `www/index.html` — toda la app (HTML/CSS/JS)
+- `index.html` — toda la app (HTML/CSS/JS); es la fuente de verdad. `www/index.html` es su copia para Capacitor y el workflow la sincroniza en cada build, así que edita solo el de la raíz.
 - `capacitor.config.json` — configuración (HTTP permitido; las peticiones usan `fetch` del WebView y HTTP nativo solo como respaldo)
 - `android-overlay/java/` — plugin nativo "ExternalPlayer" (abre VLC / MX Player) y `MainActivity`
 - `.github/workflows/build-apk.yml` — compila el APK en la nube

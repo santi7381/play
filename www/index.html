@@ -1136,8 +1136,11 @@ async function openExternal(){
   try { S.vjs && S.vjs.pause(); } catch(_){}
   if (!IS_NATIVE) { window.open(url, '_blank'); return; }
   try {
-    const EP = window.Capacitor.registerPlugin('ExternalPlayer');
-    await EP.open({ url, title });
+    const Cap = window.Capacitor;
+    const EP = Cap.Plugins && Cap.Plugins.ExternalPlayer;
+    if (EP && typeof EP.open === 'function') await EP.open({ url, title });
+    else if (typeof Cap.nativePromise === 'function') await Cap.nativePromise('ExternalPlayer', 'open', { url, title });
+    else throw new Error('Plugin ExternalPlayer no disponible');
   } catch(e) {
     console.error('[External]', e);
     const copied = await copyText(url);
