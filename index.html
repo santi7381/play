@@ -302,6 +302,7 @@ input, select{font-family:inherit}
     <input id="l-pass" type="password" placeholder="contraseña" autocomplete="off">
     <div id="lerr"></div>
     <button id="l-btn" class="bp" onclick="doLogin()">Conectar</button>
+      <button id="l-offline" class="bfav" style="display:none;width:100%;justify-content:center;margin-top:10px" onclick="enterOffline()">Entrar sin conexión (ver descargas)</button>
     <p class="lhint">Los datos se guardan solo en este dispositivo.<br>Build <span id="ver">dev</span><br>Servidor con puerto si lo necesita, p. ej. <code>http://host:8080</code></p>
   </div>
 </div>
@@ -600,6 +601,16 @@ function hostCandidates(h){
   if (/^https?:\/\//i.test(h)) return [h];
   return ['https://'+h, 'http://'+h];
 }
+function enterOffline(){
+  const cfg = JSON.parse(localStorage.getItem('sv_cfg')||'null');
+  if (cfg) C = cfg;
+  document.getElementById('login').classList.remove('show');
+  document.getElementById('lov').classList.add('out');
+  document.getElementById('uname').textContent = C.user||'';
+  renderHome();
+  goTab('dl');
+  showToast('Modo sin conexión: tus descargas');
+}
 function showLogin(prefill){
   document.getElementById('lov').classList.add('out');
   const cfg = prefill || JSON.parse(localStorage.getItem('sv_cfg')||'null') || {};
@@ -607,6 +618,8 @@ function showLogin(prefill){
   document.getElementById('l-user').value = cfg.user||'';
   document.getElementById('l-pass').value = cfg.pass||'';
   document.getElementById('login').classList.add('show');
+  const off=document.getElementById('l-offline');
+  if (off) off.style.display = loadDownloads().length ? 'inline-flex' : 'none';
 }
 async function doLogin(){
   const hosts = hostCandidates(document.getElementById('l-host').value);
@@ -698,8 +711,13 @@ async function startApp() {
     renderHome();
   } catch(e) {
     console.error('[SV]', e);
-    document.getElementById('cbmsg').textContent = 'Detalle: ' + (e.message||e);
+    const hasDl = loadDownloads().length>0;
+    document.getElementById('cbmsg').textContent = hasDl
+      ? 'Sin conexión con el servidor. Puedes ver tus descargas sin conexión.'
+      : 'Detalle: ' + (e.message||e);
     document.getElementById('cbanner').style.display = 'block';
+    renderHome();
+    if (hasDl) goTab('dl');
   }
   const ov = document.getElementById('lov');
   ov.classList.add('out');
@@ -879,6 +897,86 @@ function saveDownloads(list){
   try{ localStorage.setItem('sv_downloads',JSON.stringify(list)); }catch(_){}
 }
 let dlTimer=null;
+
+
+function stripQuality(name){
+  return normTxt(name||'')
+    .replace(/\b(4k|uhd|2160p?|1080p?|fhd|full hd|720p?|hd|480p?|sd|cam|hdcam|multi|dual|latino|castellano|espanol|subtitulado|vose|vos)\b/g,' ')
+    .replace(/[^a-z0-9]+/g,' ').trim();
+}
+function qualityLabel(name){
+  const n=normTxt(name||'');
+  if (/4k|uhd|2160/.test(n)) return '4K';
+  if (/1080|fhd|full hd/.test(n)) return '1080p';
+  if (/720|\bhd\b/.test(n)) return '720p';
+  if (/480|\bsd\b/.test(n)) return '480p';
+  return 'Estándar';
+}
+function chooseQuality(variants, onPick){
+  // variants: [{label, name, pick}]
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:300;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML=`<div style="background:#1a1a1a;border-radius:12px;padding:20px;max-width:420px;width:100%">
+    <h3 style="margin:0 0 6px;font-size:16px">Elige calidad para descargar</h3>
+    <p style="color:#999;font-size:13px;margin:0 0 14px">Para ver en el móvil, 720p ocupa mucho menos y se descarga antes.</p>
+    ${variants.map((v,i)=>`<button data-i="${i}" style="display:block;width:100%;text-align:left;padding:12px;margin-bottom:8px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;font-size:14px"><b>${esc(v.label)}</b> · ${esc(v.name)}</button>`).join('')}
+    <button data-i="-1" style="display:block;width:100%;padding:10px;border-radius:8px;background:none;color:#999;font-size:13px">Cancelar</button>
+  </div>`;
+  ov.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const i=parseInt(b.dataset.i); ov.remove();
+    if (i>=0) onPick(variants[i]);
+  });
+  ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
+  document.body.appendChild(ov);
+}
+
+async function downloadMovie(item, name, icon){
+  const base=stripQuality(name);
+  const variants=(S.vodAll||[]).filter(v=>stripQuality(v.name||v.title)===base);
+  const doDl=(v)=>{
+    const ext=v._ext||v.container_extension||'mp4';
+    startDownload({ key:'m'+v.stream_id, title:name, sub:qualityLabel(v.name||v.title),
+      icon, url:vodURL(v.stream_id,ext), ext, type:'vod' });
+  };
+  if (variants.length>1){
+    const seen=new Set(); const opts=[];
+    variants.forEach(v=>{
+      const label=qualityLabel(v.name||v.title);
+      if (!seen.has(label)){ seen.add(label); opts.push({label,name:v.name||v.title,v}); }
+    });
+    if (opts.length>1){ chooseQuality(opts,o=>doDl(o.v)); return; }
+  }
+  doDl(item);
+}
+
+async function downloadEpisode(ep, seriesItem, thumb){
+  const ext=ep.container_extension||'mkv';
+  const base=stripQuality(seriesItem.name);
+  const seriesVariants=(S.seriesAll||[]).filter(v=>stripQuality(v.name)===base);
+  const doDl=(epId,epExt,label)=>{
+    startDownload({ key:'ep'+epId, title:seriesItem.name,
+      sub:`T${ep.season}·E${ep.episode_num}`+(label?' · '+label:''),
+      icon:thumb, url:epURL(epId,epExt), ext:epExt, type:'series' });
+  };
+  if (seriesVariants.length>1){
+    showToast('Buscando calidades…');
+    const opts=[]; const seen=new Set();
+    for (const sv of seriesVariants){
+      try{
+        const info=await api('get_series_info','&series_id='+sv.series_id);
+        const eps=(info.episodes&&info.episodes[ep.season])||[];
+        const match=eps.find(e=>String(e.episode_num)===String(ep.episode_num));
+        if (match){
+          const label=qualityLabel(sv.name);
+          if (!seen.has(label)){ seen.add(label);
+            opts.push({label,name:sv.name,epId:match.id,ext:match.container_extension||'mkv'}); }
+        }
+      }catch(_){}
+    }
+    if (opts.length>1){ chooseQuality(opts,o=>doDl(o.epId,o.ext,o.label)); return; }
+  }
+  doDl(ep.id,ext,'');
+}
 
 async function startDownload({key,title,sub,icon,url,ext,type}){
   const plugin=downloadsPlugin();
@@ -1130,11 +1228,7 @@ async function openModal(item, type){
   document.getElementById('mplaybtn').onclick=()=>{ closeModal(); playVOD(item,type); };
   const dlBtn=document.getElementById('mdlbtn');
   dlBtn.style.display = isSeries?'none':'inline-flex';
-  dlBtn.onclick=()=>{
-    const ext=item._ext||item.container_extension||'mp4';
-    startDownload({ key:'m'+item.stream_id, title:name, sub:'', icon,
-      url:vodURL(item.stream_id,ext), ext, type:'vod' });
-  };
+  dlBtn.onclick=()=>downloadMovie(item,name,icon);
   refreshFavBtn(item);
   document.getElementById('mfavbtn').onclick=()=>toggleFav(item,type);
 
@@ -1194,9 +1288,7 @@ function renderEps(eps, seriesItem){
       <div class="epplay"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></svg></div>`;
     row.querySelector('.epdl').onclick=(e)=>{
       e.stopPropagation();
-      startDownload({ key:'ep'+ep.id, title:seriesItem.name,
-        sub:`T${ep.season}·E${ep.episode_num}`, icon:thumb,
-        url:epURL(ep.id,ext), ext, type:'series' });
+      downloadEpisode(ep,seriesItem,thumb);
     };
     row.onclick=()=>{
       closeModal();
