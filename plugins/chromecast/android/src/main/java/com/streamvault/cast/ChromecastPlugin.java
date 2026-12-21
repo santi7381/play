@@ -355,7 +355,7 @@ public class ChromecastPlugin extends Plugin {
             @Override public void onRouteChanged(MediaRouter r, MediaRouter.RouteInfo route) { refresh.run(); }
         };
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
+        AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("Enviar a…")
                 .setAdapter(adapter, (d, which) -> {
                     if (which < routes.size()) {

@@ -209,10 +209,6 @@ public class PlayerActivity extends Activity {
 
         Button btnBack = findViewById(R.id.btn_back);
         btnBack.setOnClickListener(v -> finishWithResult());
-        Button btnAudio = findViewById(R.id.btn_audio);
-        btnAudio.setOnClickListener(v -> showTrackDialog(C.TRACK_TYPE_AUDIO, "Idioma de audio"));
-        Button btnSubs = findViewById(R.id.btn_subs);
-        btnSubs.setOnClickListener(v -> showTrackDialog(C.TRACK_TYPE_TEXT, "Subtítulos"));
         Button btnCast = findViewById(R.id.btn_cast);
         btnCast.setOnClickListener(v -> openCast());
         Button btnExternal = findViewById(R.id.btn_external);
@@ -257,100 +253,6 @@ public class PlayerActivity extends Activity {
         player.setMediaItem(builder.build(), positionMs);
         player.prepare();
         player.play();
-    }
-
-    private String trackLabel(Format format, int trackType) {
-        StringBuilder sb = new StringBuilder();
-        if (format.label != null && !format.label.isEmpty()) {
-            sb.append(format.label);
-        } else if (format.language != null && !format.language.isEmpty()
-                && !"und".equals(format.language)) {
-            String name = new Locale(format.language)
-                    .getDisplayLanguage(new Locale("es"));
-            sb.append(name != null && !name.isEmpty() ? name : format.language);
-        } else {
-            sb.append(trackType == C.TRACK_TYPE_AUDIO ? "Audio" : "Subtítulos");
-        }
-        if (trackType == C.TRACK_TYPE_AUDIO && format.channelCount > 0) {
-            sb.append(" · ").append(format.channelCount >= 6 ? "5.1"
-                    : format.channelCount + " canales");
-        }
-        if (format.codecs != null && !format.codecs.isEmpty()) {
-            sb.append(" · ").append(format.codecs);
-        }
-        return sb.toString();
-    }
-
-    private void showTrackDialog(int trackType, String dialogTitle) {
-        try {
-            Tracks tracks = player.getCurrentTracks();
-            List<Tracks.Group> groups = new ArrayList<>();
-            for (Tracks.Group group : tracks.getGroups()) {
-                if (group.getType() == trackType) groups.add(group);
-            }
-            if (groups.isEmpty()) {
-                toast(trackType == C.TRACK_TYPE_AUDIO
-                        ? "Este vídeo solo tiene una pista de audio"
-                        : "Este vídeo no trae subtítulos");
-                return;
-            }
-            // Opciones: [grupo, índice] ; para subtítulos, primera = desactivados
-            List<String> labels = new ArrayList<>();
-            List<int[]> options = new ArrayList<>();
-            int checked = -1;
-            if (trackType == C.TRACK_TYPE_TEXT) {
-                labels.add("Desactivados");
-                options.add(new int[]{-1, -1});
-                boolean anySelected = false;
-                for (Tracks.Group g : groups) {
-                    for (int i = 0; i < g.length; i++) {
-                        if (g.isTrackSelected(i)) anySelected = true;
-                    }
-                }
-                if (!anySelected) checked = 0;
-            }
-            for (int gi = 0; gi < groups.size(); gi++) {
-                Tracks.Group group = groups.get(gi);
-                for (int i = 0; i < group.length; i++) {
-                    if (!group.isTrackSupported(i)) continue;
-                    if (group.isTrackSelected(i)) checked = labels.size();
-                    labels.add(trackLabel(group.getTrackFormat(i), trackType));
-                    options.add(new int[]{gi, i});
-                }
-            }
-            if (labels.isEmpty()
-                    || (trackType == C.TRACK_TYPE_TEXT && labels.size() == 1)) {
-                toast("No hay pistas compatibles en este vídeo");
-                return;
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle(dialogTitle)
-                    .setSingleChoiceItems(labels.toArray(new String[0]), checked,
-                            (dialog, which) -> {
-                                try {
-                                    int[] opt = options.get(which);
-                                    androidx.media3.common.TrackSelectionParameters.Builder b =
-                                            player.getTrackSelectionParameters().buildUpon();
-                                    if (opt[0] == -1) {
-                                        b.setTrackTypeDisabled(trackType, true)
-                                                .clearOverridesOfType(trackType);
-                                    } else {
-                                        b.setTrackTypeDisabled(trackType, false)
-                                                .setOverrideForType(new TrackSelectionOverride(
-                                                        groups.get(opt[0]).getMediaTrackGroup(),
-                                                        opt[1]));
-                                    }
-                                    player.setTrackSelectionParameters(b.build());
-                                } catch (Throwable t) {
-                                    toast("No se pudo cambiar la pista: " + t.getMessage());
-                                }
-                                dialog.dismiss();
-                            })
-                    .setNegativeButton("Cancelar", null)
-                    .show();
-        } catch (Throwable t) {
-            toast("No se pudieron mostrar las pistas: " + t.getMessage());
-        }
     }
 
     private void hideSystemBars() {
@@ -508,7 +410,7 @@ public class PlayerActivity extends Activity {
             @Override public void onRouteRemoved(MediaRouter r, MediaRouter.RouteInfo route) { refresh.run(); }
             @Override public void onRouteChanged(MediaRouter r, MediaRouter.RouteInfo route) { refresh.run(); }
         };
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("Enviar a…")
                 .setAdapter(adapter, (d, which) -> {
                     if (which < routes.size()) {
