@@ -114,14 +114,14 @@ input, select{font-family:inherit}
 /* ── CARD POSTER ── */
 .cp{flex:0 0 140px;cursor:pointer;position:relative;transition:transform .22s;z-index:1}
 .cp:hover{transform:scale(1.07);z-index:5}
-.cp img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:var(--r);background:#1c1c1c;transition:box-shadow .22s}
+.cp img{width:140px;height:210px;aspect-ratio:2/3;object-fit:cover;display:block;border-radius:var(--r);background:#1c1c1c;transition:box-shadow .22s}
 .cp:hover img{box-shadow:0 8px 28px rgba(229,9,20,.3)}
 .cp .cn{font-size:11px;color:#888;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ── CARD WIDE ── */
 .cw{flex:0 0 210px;cursor:pointer;position:relative;transition:transform .22s;z-index:1}
 .cw:hover{transform:scale(1.05);z-index:5}
-.cw img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r);background:#1c1c1c}
+.cw img{width:210px;height:118px;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:var(--r);background:#1c1c1c}
 .cw .cn{font-size:11px;color:#888;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lbadge{position:absolute;top:7px;left:7px;background:var(--red);color:#fff;font-size:9px;font-weight:700;letter-spacing:.6px;padding:2px 6px;border-radius:3px;z-index:2}
 .cwbar{height:3px;background:#2a2a2a;border-radius:2px;margin-top:4px}
@@ -698,6 +698,7 @@ function setupBackButton(){
     if (document.getElementById('pov').classList.contains('open')) { closePlayer(); return; }
     if (document.getElementById('mov').classList.contains('open')) { closeModal(); return; }
     if (document.getElementById('navTabs').classList.contains('open')) { document.getElementById('navTabs').classList.remove('open'); return; }
+    if (S.q) { clearSearch(); if (S.tab!=='home') goTab('home'); return; }
     if (S.tab !== 'home') { goTab('home'); return; }
     A.exitApp();
   });
@@ -947,7 +948,14 @@ function doSearch(val){
 // ══════════════════════════════════════════════
 // TABS
 // ══════════════════════════════════════════════
+function clearSearch(){
+  S.q='';
+  const si=document.getElementById('si'); if(si) si.value='';
+  renderSearchResults('');
+  applyFilter('live'); applyFilter('vod'); applyFilter('series');
+}
 function goTab(t){
+  if (t==='home' && S.q) clearSearch();
   S.tab=t;
   document.getElementById('navTabs').classList.remove('open');
   document.querySelectorAll('.tv').forEach(el=>el.classList.remove('on'));
