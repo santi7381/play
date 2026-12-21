@@ -19,16 +19,23 @@
         android:layout_gravity="top"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="12dp"
+        android:padding="8dp"
         android:background="#66000000">
 
         <Button
             android:id="@+id/btn_back"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="← Volver"
+            android:text="←"
             android:textColor="#FFFFFF"
-            android:background="#33FFFFFF" />
+            android:background="#33FFFFFF"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tv_title"
@@ -48,7 +55,14 @@
             android:layout_height="wrap_content"
             android:text="Audio"
             android:textColor="#FFFFFF"
-            android:background="#33FFFFFF" />
+            android:background="#33FFFFFF"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btn_subs"
@@ -56,7 +70,14 @@
             android:layout_height="wrap_content"
             android:text="Subs"
             android:textColor="#FFFFFF"
-            android:background="#33FFFFFF" />
+            android:background="#33FFFFFF"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btn_cast"
@@ -64,7 +85,29 @@
             android:layout_height="wrap_content"
             android:text="Cast"
             android:textColor="#FFFFFF"
-            android:background="#33FFFFFF" />
+            android:background="#33FFFFFF"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_external"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Ext"
+            android:textColor="#FFFFFF"
+            android:background="#33FFFFFF"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btn_pip"
@@ -72,6 +115,13 @@
             android:layout_height="wrap_content"
             android:text="PiP"
             android:textColor="#FFFFFF"
-            android:background="#33FFFFFF" />
+            android:background="#33FFFFFF"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="13sp" />
     </LinearLayout>
 </FrameLayout>

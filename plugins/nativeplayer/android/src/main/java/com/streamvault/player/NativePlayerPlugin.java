@@ -23,6 +23,23 @@ import java.util.List;
 public class NativePlayerPlugin extends Plugin {
 
     private static final int REQUEST_PLAYER = 4713;
+    private static NativePlayerPlugin instance;
+
+    @Override
+    public void load() {
+        instance = this;
+    }
+
+    /** Progreso periódico desde PlayerActivity, para "Seguir viendo". */
+    public static void emitProgress(double position, double duration) {
+        if (instance == null) return;
+        try {
+            JSObject data = new JSObject();
+            data.put("position", position);
+            data.put("duration", duration);
+            instance.notifyListeners("progress", data);
+        } catch (Throwable ignored) {}
+    }
 
     @PluginMethod
     public void play(PluginCall call) {

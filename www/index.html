@@ -1051,6 +1051,21 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
   if (NP) {
     S.pUrl = url; S.pTitle = title||''; S.pCandidates = urlCandidates || null;
     S.pType = type; S.pItemId = itemId;
+    S.nativeProgCtx = { itemId, type, title, subtitle, url };
+    if (!S.nativeProgListening && typeof NP.addListener === 'function') {
+      S.nativeProgListening = true;
+      NP.addListener('progress', (res)=>{
+        const ctx = S.nativeProgCtx;
+        if (!ctx || ctx.type==='live' || !ctx.itemId || !res) return;
+        if (res.duration>0 && res.position>5) {
+          S.prog[ctx.itemId] = { pos: res.position,
+            pct: Math.round(res.position/res.duration*100),
+            type: ctx.type, name: ctx.title, sub: ctx.subtitle,
+            icon: S.pIcon, url: ctx.url, t: Date.now() };
+          try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
+        }
+      }).catch(()=>{ S.nativeProgListening = false; });
+    }
     NP.play({
       url,
       title: subtitle ? `${title} · ${subtitle}` : (title||''),
