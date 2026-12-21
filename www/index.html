@@ -1050,7 +1050,7 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
   document.getElementById('eov').style.display  = 'none';
   document.getElementById('audio-btn').style.display = 'none';
   document.getElementById('sub-btn').style.display   = 'none';
-  S.pUrl = url; S.pTitle = title||'';
+  S.pUrl = url; S.pTitle = title||''; S.pCandidates = urlCandidates || null;
 
   if (type==='live') document.getElementById('live-loading').classList.add('show');
 
@@ -1169,7 +1169,7 @@ async function openExternal(){
 // ══════════════════════════════════════════════
 // CHROMECAST (plugin nativo Google Cast)
 // ══════════════════════════════════════════════
-const Cast = { connected:false, playing:false, position:0, posAt:0, listening:false };
+const Cast = { connected:false, playing:false, position:0, posAt:0, listening:false, lastUrl:'', retriedMp4:false };
 
 function castPlugin(){
   const Cap = window.Capacitor;
@@ -1210,7 +1210,21 @@ function onCastState(e){
     try { S.vjs && S.vjs.pause(); } catch(_){}
   }
   if (e.state === 'playing') showToast('Reproduciendo en ' + (e.deviceName || 'Chromecast'));
-  if (e.state === 'error' && e.message) showToast(e.message, 'err', 9000);
+  if (e.state === 'error' && e.message) {
+    // Reintento automático: algunos paneles sirven el mismo título en .mp4
+    const plugin = castPlugin();
+    if (plugin && Cast.connected && !Cast.retriedMp4 && /\.mkv(\?|$)/i.test(Cast.lastUrl)) {
+      Cast.retriedMp4 = true;
+      const mp4Url = Cast.lastUrl.replace(/\.mkv(\?|$)/i, '.mp4$1');
+      Cast.lastUrl = mp4Url;
+      showToast('Ese MKV no va en la TV; probando la versión MP4…');
+      plugin.cast({ url: mp4Url, title: S.pTitle || '', poster: S.pIcon || '',
+        contentType: 'video/mp4', position: castCurrentPosition(), live: false })
+        .catch(()=>showToast(e.message, 'err', 9000));
+    } else {
+      showToast(e.message, 'err', 9000);
+    }
+  }
   if (e.state === 'disconnected') { Cast.playing = false; showToast('Chromecast desconectado'); }
 }
 
@@ -1232,13 +1246,22 @@ async function openCast(){
   let position = 0;
   try { if (!isLive && S.vjs) position = S.vjs.currentTime() || 0; } catch(_){}
 
-  const contentType = castContentType(S.pUrl);
+  // En directo, Chromecast necesita HLS: si el reproductor cayó a .ts,
+  // para Cast volvemos a la URL .m3u8
+  let castUrl = S.pUrl;
+  if (isLive && Array.isArray(S.pCandidates)) {
+    const hls = S.pCandidates.find(u => /\.m3u8(\?|$)/i.test(u));
+    if (hls) castUrl = hls;
+  }
+  Cast.lastUrl = castUrl;
+  Cast.retriedMp4 = false;
+  const contentType = castContentType(castUrl);
   if (contentType === 'video/x-matroska') {
     showToast('Ojo: los MKV suelen no funcionar en Chromecast; si falla, usa Externo (VLC)', 'err', 7000);
   }
   try {
     await plugin.cast({
-      url: S.pUrl,
+      url: castUrl,
       title: S.pTitle || '',
       poster: S.pIcon || '',
       contentType,
