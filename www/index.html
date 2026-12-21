@@ -126,6 +126,11 @@ input, select{font-family:inherit}
 .lbadge{position:absolute;top:7px;left:7px;background:var(--red);color:#fff;font-size:9px;font-weight:700;letter-spacing:.6px;padding:2px 6px;border-radius:3px;z-index:2}
 .cwbar{height:3px;background:#2a2a2a;border-radius:2px;margin-top:4px}
 .cwfill{height:100%;background:var(--red);border-radius:2px}
+.cp,.cw{position:relative}
+.favbtn{position:absolute;top:6px;right:6px;z-index:3;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.25)}
+.favbtn.on{color:#ff4757;border-color:#ff4757}
+.empty-hint{color:#888;font-size:13px;padding:4px 0 8px}
+#th{padding-top:14px}
 
 /* ── LAYOUT + SIDEBAR ── */
 .layout{display:flex;min-height:calc(100vh - 60px)}
@@ -323,50 +328,39 @@ input, select{font-family:inherit}
 <div id="main">
 
   <div id="th" class="tv on">
-    <div id="hero">
-      <div id="hbg"></div><div id="hgrad"></div>
-      <div id="hcontent">
-        <div id="heyebrow">Destacado hoy</div>
-        <div id="htitle"></div>
-        <div id="hdesc"></div>
-        <div class="hbtns">
-          <button id="hplay" class="bp">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="white"><polygon points="5,3 19,12 5,21"/></svg>Reproducir
-          </button>
-          <button id="hinfo" class="bi">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Más info
-          </button>
-        </div>
+    <div id="searchsec" style="display:none">
+      <div class="sec" id="srch-live-sec" style="display:none">
+        <h2 class="sech">Canales</h2>
+        <div class="srow" id="srch-live"></div>
+      </div>
+      <div class="sec" id="srch-vod-sec" style="display:none">
+        <h2 class="sech">Películas</h2>
+        <div class="srow" id="srch-vod"></div>
+      </div>
+      <div class="sec" id="srch-series-sec" style="display:none">
+        <h2 class="sech">Series</h2>
+        <div class="srow" id="srch-series"></div>
+      </div>
+      <div class="sec" id="srch-none" style="display:none">
+        <p class="empty-hint">Sin resultados para esa búsqueda.</p>
       </div>
     </div>
-    <div id="cwsec" class="sec" style="display:none">
-      <h2 class="sech">Seguir viendo</h2>
-      <div class="srow" id="cwrow"></div>
-    </div>
-    <div class="sec">
-      <h2 class="sech">Películas recientes</h2>
-      <div class="srow" id="rowvod">
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
+    <div id="homesec">
+      <div id="cwsec" class="sec" style="display:none">
+        <h2 class="sech">Seguir viendo</h2>
+        <div class="srow" id="cwrow"></div>
       </div>
-    </div>
-    <div class="sec">
-      <h2 class="sech">Series recientes</h2>
-      <div class="srow" id="rowseries">
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
-        <div class="sk" style="width:140px;height:210px;flex-shrink:0"></div>
+      <div class="sec">
+        <h2 class="sech">Películas favoritas</h2>
+        <div class="srow" id="favvod"></div>
       </div>
-    </div>
-    <div class="sec" style="padding-bottom:40px">
-      <h2 class="sech">TV en vivo ahora</h2>
-      <div class="srow" id="rowlive">
-        <div class="sk" style="width:210px;height:118px;flex-shrink:0"></div>
-        <div class="sk" style="width:210px;height:118px;flex-shrink:0"></div>
-        <div class="sk" style="width:210px;height:118px;flex-shrink:0"></div>
+      <div class="sec">
+        <h2 class="sech">Series favoritas</h2>
+        <div class="srow" id="favseries"></div>
+      </div>
+      <div class="sec" style="padding-bottom:40px">
+        <h2 class="sech">Canales favoritos</h2>
+        <div class="srow" id="favlive"></div>
       </div>
     </div>
   </div>
@@ -713,24 +707,10 @@ function setupBackButton(){
 // HOME
 // ══════════════════════════════════════════════
 function renderHome() {
-  renderHero();
   renderCW();
-  buildRow('rowvod',    [...S.vodAll].reverse().slice(0,30),    makePCard, i=>openModal(i,'vod'));
-  buildRow('rowseries', [...S.seriesAll].reverse().slice(0,30), makePCard, i=>openModal(i,'series'), true);
-  buildRow('rowlive',   S.liveAll.slice(0,24),                  makeWCard, i=>playLive(i));
+  renderHomeFavs();
 }
 
-function renderHero() {
-  const pool = S.vodAll.filter(v=>v.stream_icon).slice(0,80);
-  if (!pool.length) return;
-  const item = pool[Math.floor(Math.random()*pool.length)];
-  const safeIcon = String(item.stream_icon).replace(/['"()\\]/g, encodeURIComponent);
-  document.getElementById('hbg').style.backgroundImage = `url('${safeIcon}')`;
-  document.getElementById('htitle').textContent = item.name||'';
-  document.getElementById('hdesc').textContent  = item.plot||'Disponible en StreamVault.';
-  document.getElementById('hplay').onclick = ()=>openModal(item,'vod');
-  document.getElementById('hinfo').onclick = ()=>openModal(item,'vod');
-}
 
 function renderCW() {
   const entries = Object.entries(S.prog)
@@ -864,12 +844,104 @@ function renderGrid(type, clean=false) {
 // BÚSQUEDA
 // ══════════════════════════════════════════════
 let searchTimer;
+
+function isFav(item,type){ return S.favs.some(f=>f.id===favId(item,type)); }
+
+function addFavBtn(card,item,type){
+  const b=document.createElement('button');
+  b.className='favbtn'+(isFav(item,type)?' on':'');
+  b.textContent=isFav(item,type)?'❤️':'🤍';
+  b.title=isFav(item,type)?'Quitar de favoritos':'Añadir a favoritos';
+  b.onclick=(e)=>{
+    e.stopPropagation();
+    toggleFav(item,type);
+    renderHomeFavs();
+    if (S.q) renderSearchResults(S.q);
+  };
+  card.appendChild(b);
+  return card;
+}
+
+function favItem(fav){
+  const rid=fav.rid||fav.id.replace(/^[a-z]/,'');
+  if (fav.type==='live') return S.liveAll.find(c=>String(c.stream_id)===rid);
+  if (fav.type==='series') return S.seriesAll.find(x=>String(x.series_id)===rid);
+  return S.vodAll.find(v=>String(v.stream_id)===rid);
+}
+
+function renderHomeFavs(){
+  const conf=[
+    ['favvod','vod','películas'],
+    ['favseries','series','series'],
+    ['favlive','live','canales'],
+  ];
+  conf.forEach(([rowId,type,label])=>{
+    const row=document.getElementById(rowId); if(!row) return;
+    row.innerHTML='';
+    const items=S.favs.filter(f=>f.type===type)
+      .map(f=>({fav:f,item:favItem(f)})).filter(x=>x.item);
+    if (!items.length){
+      row.innerHTML=`<p class="empty-hint">Aún no tienes ${label} en favoritos. Busca arriba y toca 🤍 para añadir.</p>`;
+      return;
+    }
+    items.forEach(({item})=>{
+      let card, click;
+      if (type==='live'){ card=makeWCard(item); click=()=>playLive(item); }
+      else if (type==='series'){ card=makePCard(item,true); click=()=>openModal(item,'series'); }
+      else { card=makePCard(item); click=()=>openModal(item,'vod'); }
+      card.onclick=click;
+      addFavBtn(card,item,type);
+      row.appendChild(card);
+    });
+  });
+}
+
+function normTxt(t){
+  return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+}
+
+function renderSearchResults(q){
+  const sec=document.getElementById('searchsec');
+  const home=document.getElementById('homesec');
+  if (!sec) return;
+  const query=normTxt(q).trim();
+  if (!query){ sec.style.display='none'; if(home) home.style.display='block'; return; }
+  sec.style.display='block'; if(home) home.style.display='none';
+  const match=(item)=>normTxt(item.name).includes(query);
+  const groups=[
+    ['srch-live','srch-live-sec',S.liveAll.filter(match).slice(0,24),'live'],
+    ['srch-vod','srch-vod-sec',S.vodAll.filter(match).slice(0,24),'vod'],
+    ['srch-series','srch-series-sec',S.seriesAll.filter(match).slice(0,24),'series'],
+  ];
+  let total=0;
+  groups.forEach(([rowId,secId,items,type])=>{
+    total+=items.length;
+    document.getElementById(secId).style.display=items.length?'block':'none';
+    const row=document.getElementById(rowId); row.innerHTML='';
+    items.forEach(item=>{
+      let card, click;
+      if (type==='live'){ card=makeWCard(item); click=()=>playLive(item); }
+      else if (type==='series'){ card=makePCard(item,true); click=()=>openModal(item,'series'); }
+      else { card=makePCard(item); click=()=>openModal(item,'vod'); }
+      card.onclick=click;
+      addFavBtn(card,item,type);
+      row.appendChild(card);
+    });
+  });
+  document.getElementById('srch-none').style.display=total?'none':'block';
+}
+
 function doSearch(val){
   clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{
     S.q=val.trim();
-    applyFilter('live'); applyFilter('vod'); applyFilter('series');
-  }, 280);
+    if (S.tab==='home' || S.tab==='fav' || !S.tab){
+      if (S.tab!=='home') goTab('home');
+      renderSearchResults(S.q);
+    } else {
+      applyFilter('live'); applyFilter('vod'); applyFilter('series');
+    }
+  }, 220);
 }
 
 // ══════════════════════════════════════════════
@@ -885,7 +957,7 @@ function goTab(t){
   document.querySelector(`.tb[data-t="${t}"]`)?.classList.add('on');
   window.scrollTo(0,0);
   if (t==='fav') renderFavs();
-  if (t==='home') renderCW();
+  if (t==='home'){ renderCW(); renderHomeFavs(); }
 }
 
 // ══════════════════════════════════════════════
@@ -997,6 +1069,7 @@ function toggleFav(item,type){
   else { S.favs.splice(idx,1); showToast('Eliminado de favoritos'); }
   localStorage.setItem('sv_favs',JSON.stringify(S.favs));
   refreshFavBtn(item);
+  renderHomeFavs();
 }
 function refreshFavBtn(item){
   const id=favId(item,S.curType);
