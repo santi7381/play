@@ -130,6 +130,15 @@ input, select{font-family:inherit}
 .favbtn{position:absolute;top:6px;right:6px;z-index:3;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.25)}
 .favbtn.on{color:#ff4757;border-color:#ff4757}
 .empty-hint{color:#888;font-size:13px;padding:4px 0 8px}
+.quicknav{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.quickbtn{background:linear-gradient(145deg,#1e1e1e,#121212);border:1px solid #282828;border-radius:14px;padding:20px 10px 16px;color:#eee;display:flex;flex-direction:column;align-items:center;gap:9px;font-size:16px;font-weight:700;transition:transform .18s,border-color .18s,background .18s}
+.quickbtn svg{width:36px;height:36px;color:var(--red)}
+.quickbtn small{font-size:11px;color:#888;font-weight:500;text-align:center}
+.quickbtn:hover,.quickbtn:active{border-color:var(--red);transform:translateY(-2px);background:linear-gradient(145deg,#261114,#141414)}
+@media(max-width:650px){.quicknav{gap:8px}.quickbtn{padding:16px 6px 13px;font-size:14px;border-radius:12px}.quickbtn svg{width:31px;height:31px}}
+@media(max-width:420px){.quickbtn small{display:none}}
+.cwmeta{font-size:11px;color:#ffb74d;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cwremove{position:absolute;top:6px;right:6px;z-index:3;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.25)}
 .dlrow{display:flex;gap:12px;align-items:center;padding:12px 16px;margin:0 16px 10px;background:var(--card);border-radius:10px}
 .dlrow img{width:54px;height:80px;object-fit:cover;border-radius:6px;background:#222}
 .dlinfo{flex:1;min-width:0}
@@ -366,7 +375,23 @@ input, select{font-family:inherit}
       </div>
     </div>
     <div id="homesec">
-      <div id="cwsec" class="sec" style="display:none">
+      <div class="sec" style="padding-bottom:4px">
+        <div class="quicknav" aria-label="Accesos rápidos">
+          <button class="quickbtn" onclick="goTab('vod')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>
+            <span>Películas</span><small>Cine a la carta</small>
+          </button>
+          <button class="quickbtn" onclick="goTab('series')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10,9 15,12 10,15" fill="currentColor" stroke="none"/><path d="M7 5V3h10v2"/></svg>
+            <span>Series</span><small>Temporadas y episodios</small>
+          </button>
+          <button class="quickbtn" onclick="goTab('live')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="m8 3 4 4 4-4"/></svg>
+            <span>Televisión</span><small>Canales en directo</small>
+          </button>
+        </div>
+      </div>
+      <div id="cwsec" class="sec">
         <h2 class="sech">Seguir viendo</h2>
         <div class="srow" id="cwrow"></div>
       </div>
@@ -756,23 +781,109 @@ function renderHome() {
 }
 
 
+// ── Progreso / Seguir viendo ──
+// Antes la sección se ocultaba si el filtro no dejaba entradas, y el filtro
+// exigía pct y url tal cual: una entrada marcada como vista y vuelta a ver,
+// sin pct, sin url (o con la url local de una descarga borrada) desaparecía
+// de la portada aunque hubiera algo a medias. Ahora se normaliza y se
+// recupera la url cuando se puede, y la sección se muestra siempre.
+function saveProg(){ try{ localStorage.setItem('sv_prog',JSON.stringify(S.prog)); }catch(_){} }
+function isLocalUrl(u){ return /^(file|content):/i.test(u||''); }
+function progPct(p){
+  let pct=Number(p&&p.pct);
+  if (!isFinite(pct) || pct<=0){
+    if (p && p.pos>0 && p.dur>0) pct=p.pos/p.dur*100;
+    else if (p && p.pos>0) pct=1;
+    else pct=0;
+  }
+  return Math.round(pct);
+}
+function recordProgress(itemId,type,title,subtitle,url,pos,pct,dur,icon){
+  if (!itemId || type==='live') return null;
+  const prev=S.prog[itemId]||{};
+  const next={...prev,
+    pos:pos||0, pct:pct||1, dur:dur||prev.dur||0,
+    type:type||prev.type||'vod', name:title||prev.name||'',
+    sub:(subtitle!==undefined && subtitle!=='')?subtitle:(prev.sub||''),
+    icon:icon||prev.icon||'', t:Date.now()};
+  delete next.seen;
+  if (url){
+    if (isLocalUrl(url)){
+      next.localUrl=url;
+      if (!prev.url || isLocalUrl(prev.url)) next.url=url;
+    } else next.url=url;
+  }
+  S.prog[itemId]=next; saveProg();
+  return next;
+}
+function registerCW(itemId,type,title,subtitle,url,startSec,icon){
+  if (!itemId || type==='live') return;
+  const prev=S.prog[itemId];
+  const resuming=!!(prev && !prev.seen && progPct(prev)>0 && progPct(prev)<96 && startSec>5);
+  recordProgress(itemId,type,title,subtitle,url,
+    startSec>5?startSec:1, resuming?progPct(prev):1, prev?prev.dur:0, icon);
+}
+function recoverProgUrl(id,p,downloads){
+  const dl=(downloads||[]).find(d=>d.key===id);
+  if (dl && dl.url) return dl.url;
+  if (p.url && !isLocalUrl(p.url)) return p.url;
+  if (id.indexOf('m')===0 && C.host && C.user){
+    const rid=id.slice(1);
+    const item=(S.vodAll||[]).find(v=>String(v.stream_id)===rid)
+      || (S.vodAll||[]).find(v=>(v.name||v.title)===p.name);
+    if (item) return vodURL(item.stream_id,item._ext||item.container_extension||'mp4');
+  }
+  return p.url||p.localUrl||'';
+}
+function cwEntries(){
+  try{
+    const stored=JSON.parse(localStorage.getItem('sv_prog')||'null');
+    if (stored && typeof stored==='object' && !Array.isArray(stored)) S.prog=stored;
+  }catch(_){}
+  const downloads=loadDownloads();
+  return Object.entries(S.prog||{}).map(([id,p])=>{
+      if (!p || typeof p!=='object') return null;
+      const url=recoverProgUrl(id,p,downloads);
+      const dl=downloads.find(d=>d.key===id && d.fileUri
+        && (!d.status || d.status==='successful'));
+      return {id,p,pct:progPct(p),url,playUrl:dl?dl.fileUri:url};
+    })
+    .filter(x=>x && !x.p.seen && x.p.type!=='live'
+      && x.pct>0 && x.pct<96 && x.playUrl)
+    .sort((a,b)=>(b.p.t||0)-(a.p.t||0));
+}
 function renderCW() {
-  const entries = Object.entries(S.prog)
-    .filter(([,p])=>p && p.pct<96 && p.url)
-    .sort((a,b)=>(b[1].t||0)-(a[1].t||0));
   const row = document.getElementById('cwrow');
   const sec = document.getElementById('cwsec');
   if (!row || !sec) return;
-  if (!entries.length) { sec.style.display = 'none'; row.innerHTML=''; return; }
   sec.style.display = 'block';
+  const entries = cwEntries();
   row.innerHTML='';
-  entries.slice(0,12).forEach(([id,p])=>{
+  if (!entries.length) {
+    row.innerHTML='<p class="empty-hint">Cuando dejes una película o un episodio a medias, aparecerá aquí para retomarlo donde ibas.</p>';
+    return;
+  }
+  entries.slice(0,12).forEach(({id,p,pct,playUrl})=>{
+    const type=p.type||(id.indexOf('ep')===0?'series':'vod');
+    let name=p.name||'', icon=p.icon||'';
+    if ((!name || !icon) && id.indexOf('m')===0){
+      const item=(S.vodAll||[]).find(v=>String(v.stream_id)===id.slice(1));
+      if (item){ name=name||item.name||item.title||''; icon=icon||item.stream_icon||''; }
+    }
+    const left=(p.dur>0 && p.pos>0 && p.dur>p.pos)
+      ? ' · te quedan '+fmtMin(p.dur-p.pos) : '';
     const d = document.createElement('div');
     d.className='cw';
-    d.innerHTML=`<div style="position:relative"><img src="${esc(p.icon)}" alt="" loading="lazy" onerror="this.style.background='#222'"></div>
-      <div class="cn">${esc(p.name)}${p.sub?' · '+esc(p.sub):''}</div>
-      <div class="cwbar"><div class="cwfill" style="width:${p.pct||0}%"></div></div>`;
-    d.onclick=()=>{ S.pIcon=p.icon||''; openPlayer(p.url, p.name||'', p.sub||'', p.type||'vod', id, p.pos||0); };
+    d.innerHTML=`<div style="position:relative"><img src="${esc(icon)}" alt="" loading="lazy" onerror="this.style.background='#222'"><button class="cwremove" title="Quitar de Seguir viendo">×</button></div>
+      <div class="cn">${esc(name)}${p.sub?' · '+esc(p.sub):''}</div>
+      <div class="cwmeta">Vas por el ${pct}%${left}</div>
+      <div class="cwbar"><div class="cwfill" style="width:${Math.min(100,Math.max(1,pct))}%"></div></div>`;
+    d.querySelector('.cwremove').onclick=(e)=>{
+      e.stopPropagation();
+      delete S.prog[id]; saveProg(); renderCW();
+      showToast('Quitado de Seguir viendo');
+    };
+    d.onclick=()=>{ S.pIcon=icon; openPlayer(playUrl, name, p.sub||'', type, id, p.pos||0); };
     row.appendChild(d);
   });
 }
@@ -994,7 +1105,7 @@ async function startDownload({key,title,sub,icon,url,ext,type}){
   const fileName=`${safe}.${ext||'mp4'}`;
   try{
     const res=await plugin.start({url,title:title+(sub?' · '+sub:''),fileName});
-    list.unshift({key,id:res.id,title,sub:sub||'',icon:icon||'',type,
+    list.unshift({key,id:res.id,title,sub:sub||'',icon:icon||'',type,url,
       filePath:res.filePath,fileUri:res.fileUri,ext:ext||'mp4',t:Date.now()});
     saveDownloads(list);
     showToast('Descargando… míralo en Descargas','ok');
@@ -1067,7 +1178,8 @@ async function renderDownloads(refresh=true){
     if (playBtn) playBtn.onclick=()=>{
       S.pIcon=d.icon||'';
       const saved=S.prog[d.key];
-      openPlayer(d.fileUri,d.title,d.sub||'',d.type||'vod',d.key,saved?saved.pos:0);
+      const start=(saved && !saved.seen && progPct(saved)<92)?saved.pos:0;
+      openPlayer(d.fileUri,d.title,d.sub||'',d.type||'vod',d.key,start);
     };
     row.querySelector('.del').onclick=async()=>{
       const plugin=downloadsPlugin();
@@ -1337,7 +1449,7 @@ function renderEps(eps, seriesItem){
           sub:`T${ep.season}·E${ep.episode_num}`,icon:thumb,url:'',t:Date.now()};
         showToast('Marcado como visto ✓');
       }
-      try{ localStorage.setItem('sv_prog',JSON.stringify(S.prog)); }catch(_){}
+      saveProg();
       renderEps(eps,seriesItem); renderCW();
     };
     row.querySelector('.epdl').onclick=(e)=>{
@@ -1402,7 +1514,7 @@ function playVOD(item, type){
   const url=vodURL(item.stream_id, ext);
   const id='m'+item.stream_id;
   const saved=S.prog[id];
-  const start=saved?saved.pos:0;
+  const start=(saved && !saved.seen && progPct(saved)<92)?saved.pos:0;
   S.pIcon=item.stream_icon||'';
   openPlayer(url, item.name||'', '', type, id, start);
 }
@@ -1420,35 +1532,41 @@ function playLive(item){
 // ══════════════════════════════════════════════
 // PLAYER — openPlayer
 // ══════════════════════════════════════════════
+function saveWebProgress(ended){
+  if (!S.vjs || S.destroyingPlayer || S.pType==='live' || !S.pItemId) return;
+  if (typeof Cast!=='undefined' && Cast.connected) return; // manda la posición del Chromecast
+  const pos=S.vjs.currentTime?.()||0, dur=S.vjs.duration?.()||0;
+  if (pos>5 || ended){
+    recordProgress(S.pItemId,S.pType,S.pTitle,S.pSubtitle,S.pUrl,
+      ended && dur>0 ? dur : pos,
+      ended ? 100 : (dur>0 ? Math.max(1,Math.round(pos/dur*100)) : (progPct(S.prog[S.pItemId])||1)),
+      dur,S.pIcon);
+  }
+}
 function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidates=null, candidateIdx=0, forceWeb=false){
+  saveWebProgress();
+  S.pUrl=url; S.pTitle=title||''; S.pSubtitle=subtitle||'';
+  S.pType=type; S.pItemId=itemId; S.pCandidates=urlCandidates||null;
+  // Registrar en "Seguir viendo" desde el inicio (nativo y web), aunque
+  // luego falle el aviso de progreso o el resultado al cerrar.
+  registerCW(itemId,type,title,subtitle,url,startSec,S.pIcon);
   // Reproductor nativo (Media3): pistas de audio/subs, PiP y Cast.
   // El reproductor web queda como respaldo si el plugin no está.
   const NP = (!forceWeb && candidateIdx===0 && IS_NATIVE && window.Capacitor
     && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePlayer) || null;
   if (NP) {
-    S.pUrl = url; S.pTitle = title||''; S.pCandidates = urlCandidates || null;
-    S.pType = type; S.pItemId = itemId;
-    S.nativeProgCtx = { itemId, type, title, subtitle, url };
-    // Registrar en "Seguir viendo" desde el inicio, aunque luego falle
-    // el aviso de progreso o el resultado al cerrar
-    if (type!=='live' && itemId) {
-      const prev = S.prog[itemId];
-      S.prog[itemId] = { pos: startSec || (prev && prev.pos) || 1,
-        pct: (prev && prev.pct) || 1,
-        type, name:title, sub:subtitle, icon:S.pIcon, url, t:Date.now() };
-      try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
-    }
+    S.nativeProgCtx = { itemId, type, title, subtitle, url, icon:S.pIcon };
     if (!S.nativeProgListening && typeof NP.addListener === 'function') {
       S.nativeProgListening = true;
       NP.addListener('progress', (res)=>{
         const ctx = S.nativeProgCtx;
         if (!ctx || ctx.type==='live' || !ctx.itemId || !res) return;
-        if (res.duration>0 && res.position>5) {
-          S.prog[ctx.itemId] = { pos: res.position,
-            pct: Math.round(res.position/res.duration*100), dur: res.duration,
-            type: ctx.type, name: ctx.title, sub: ctx.subtitle,
-            icon: S.pIcon, url: ctx.url, t: Date.now() };
-          try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
+        if (res.position>5) {
+          recordProgress(ctx.itemId,ctx.type,ctx.title,ctx.subtitle,ctx.url,
+            res.position,
+            res.duration>0 ? Math.max(1,Math.round(res.position/res.duration*100))
+                           : (progPct(S.prog[ctx.itemId])||1),
+            res.duration,ctx.icon);
         }
       }).catch(()=>{ S.nativeProgListening = false; });
     }
@@ -1460,11 +1578,13 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
       live: type==='live',
       candidates: urlCandidates || [url]
     }).then(res=>{
-      if (type!=='live' && itemId && res && res.duration>0 && res.position>5) {
-        S.prog[itemId] = { pos: res.position,
-          pct: Math.round(res.position/res.duration*100), dur: res.duration,
-          type, name:title, sub:subtitle, icon:S.pIcon, url, t:Date.now() };
-        try{ localStorage.setItem('sv_prog', JSON.stringify(S.prog)); }catch(_){}
+      if (type!=='live' && itemId && res && (res.position>5 || res.ended)) {
+        recordProgress(itemId,type,title,subtitle,url,
+          res.ended && res.duration>0 ? res.duration : res.position,
+          res.ended ? 100
+            : (res.duration>0 ? Math.max(1,Math.round(res.position/res.duration*100))
+                              : (progPct(S.prog[itemId])||1)),
+          res.duration,S.pIcon);
       }
       renderCW();
     }).catch(e=>{
@@ -1531,6 +1651,8 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
     document.getElementById('live-loading').classList.remove('show');
     refreshTrackPanels(player);
   });
+  player.on('pause', ()=>saveWebProgress());
+  player.on('ended', ()=>{ saveWebProgress(true); renderCW(); });
   player.on('loadedmetadata', ()=>{
     document.getElementById('live-loading').classList.remove('show');
     refreshTrackPanels(player);
@@ -1556,13 +1678,7 @@ function openPlayer(url, title, subtitle, type, itemId, startSec=0, urlCandidate
   });
 
   if (type!=='live' && itemId){
-    S.progTimer=setInterval(()=>{
-      const pos=player.currentTime?.()||0, dur=player.duration?.()||0;
-      if (dur>0&&pos>5){
-        S.prog[itemId]={pos,pct:Math.round(pos/dur*100),dur,type,name:title,sub:subtitle,icon:S.pIcon,url,t:Date.now()};
-        try{ localStorage.setItem('sv_prog',JSON.stringify(S.prog)); }catch(_){}
-      }
-    }, 5000);
+    S.progTimer=setInterval(()=>saveWebProgress(), 5000);
   }
 }
 
@@ -1599,7 +1715,7 @@ async function openExternal(){
 // ══════════════════════════════════════════════
 // CHROMECAST (plugin nativo Google Cast)
 // ══════════════════════════════════════════════
-const Cast = { connected:false, playing:false, position:0, posAt:0, listening:false, lastUrl:'', retriedMp4:false };
+const Cast = { connected:false, playing:false, position:0, posAt:0, duration:0, listening:false, lastUrl:'', retriedMp4:false };
 
 function castPlugin(){
   const Cap = window.Capacitor;
@@ -1627,6 +1743,16 @@ function onCastState(e){
   Cast.connected = !!e.connected;
   if (typeof e.playing === 'boolean') Cast.playing = e.playing;
   if (typeof e.position === 'number') { Cast.position = e.position; Cast.posAt = Date.now(); }
+  if (typeof e.duration === 'number' && e.duration>0) Cast.duration = e.duration;
+  if (Cast.connected && S.pType!=='live' && S.pItemId
+      && typeof e.position==='number' && e.position>5
+      && Cast.lastUrl && (Cast.lastUrl===S.pUrl
+        || Cast.lastUrl===String(S.pUrl||'').replace(/\.mkv(\?|$)/i,'.mp4$1'))){
+    recordProgress(S.pItemId,S.pType,S.pTitle,S.pSubtitle,S.pUrl,e.position,
+      Cast.duration>0 ? Math.max(1,Math.round(e.position/Cast.duration*100))
+                      : (progPct(S.prog[S.pItemId])||1),
+      Cast.duration,S.pIcon);
+  }
 
   const bar = document.getElementById('cast-bar');
   const btn = document.getElementById('cast-btn');
@@ -1723,6 +1849,14 @@ async function castSeekBy(delta){
 
 async function castStop(){
   const plugin = castPlugin(); if (!plugin) return;
+  if (S.pType!=='live' && S.pItemId && castCurrentPosition()>5){
+    const pos=castCurrentPosition();
+    recordProgress(S.pItemId,S.pType,S.pTitle,S.pSubtitle,S.pUrl,pos,
+      Cast.duration>0 ? Math.max(1,Math.round(pos/Cast.duration*100))
+                      : (progPct(S.prog[S.pItemId])||1),
+      Cast.duration,S.pIcon);
+    renderCW();
+  }
   try { await plugin.stop(); } catch(_){}
   Cast.connected = false; Cast.playing = false;
   onCastState({ connected:false, playing:false, state:'disconnected' });
@@ -1787,9 +1921,14 @@ function togglePanel(id){
 
 function destroyPlayer(){
   if (S.progTimer){ clearInterval(S.progTimer); S.progTimer=null; }
-  if (S.vjs){ try{ S.vjs.pause(); S.vjs.dispose(); }catch(_){} S.vjs=null; }
+  if (S.vjs){
+    S.destroyingPlayer=true;
+    try{ S.vjs.pause(); S.vjs.dispose(); }catch(_){}
+    S.vjs=null; S.destroyingPlayer=false;
+  }
 }
 function closePlayer(){
+  saveWebProgress();
   destroyPlayer();
   document.getElementById('pov').classList.remove('open');
   document.getElementById('live-loading').classList.remove('show');

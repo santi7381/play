@@ -51,6 +51,7 @@ import androidx.mediarouter.media.MediaRouter;
 import com.google.android.gms.cast.CastMediaControlIntent;
 import com.google.android.gms.cast.MediaInfo;
 import com.google.android.gms.cast.MediaLoadRequestData;
+import com.google.android.gms.cast.MediaStatus;
 import com.google.android.gms.cast.MediaMetadata;
 import com.google.android.gms.cast.framework.CastContext;
 import com.google.android.gms.cast.framework.CastSession;
@@ -94,17 +95,46 @@ public class PlayerActivity extends Activity {
     private int candidateIdx = 0;
     private boolean ended = false;
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
+    private boolean castActive = false;
     private final Runnable progressRunnable = new Runnable() {
         @Override public void run() {
-            if (player != null && !live) {
+            if (!live) {
+                // Si se está viendo en el Chromecast, la posición buena es
+                // la de la TV; la local queda congelada al enviar.
                 NativePlayerPlugin.emitProgress(
-                        player.getCurrentPosition() / 1000.0,
-                        player.getDuration() == C.TIME_UNSET ? 0
-                                : player.getDuration() / 1000.0);
+                        currentPositionSeconds(), currentDurationSeconds());
             }
             progressHandler.postDelayed(this, 5000);
         }
     };
+
+    private RemoteMediaClient castClient() {
+        if (!castActive || castSessionManager == null) return null;
+        CastSession session = castSessionManager.getCurrentCastSession();
+        if (session == null || !session.isConnected()) return null;
+        RemoteMediaClient client = session.getRemoteMediaClient();
+        return (client != null && client.hasMediaSession()) ? client : null;
+    }
+
+    private double currentPositionSeconds() {
+        RemoteMediaClient client = castClient();
+        if (client != null) {
+            long pos = client.getApproximateStreamPosition();
+            if (pos > 0) return pos / 1000.0;
+        }
+        return player != null ? player.getCurrentPosition() / 1000.0 : 0;
+    }
+
+    private double currentDurationSeconds() {
+        RemoteMediaClient client = castClient();
+        if (client != null && client.getMediaInfo() != null) {
+            long dur = client.getMediaInfo().getStreamDuration();
+            if (dur > 0) return dur / 1000.0;
+        }
+        if (player == null) return 0;
+        long dur = player.getDuration();
+        return dur == C.TIME_UNSET ? 0 : dur / 1000.0;
+    }
     private GestureDetector gestureDetector;
 
     private final BroadcastReceiver pipReceiver = new BroadcastReceiver() {
@@ -127,7 +157,7 @@ public class PlayerActivity extends Activity {
                     toast("No se pudo conectar con el Chromecast");
                 }
                 @Override public void onSessionEnding(CastSession s) {}
-                @Override public void onSessionEnded(CastSession s, int e) {}
+                @Override public void onSessionEnded(CastSession s, int e) { castActive = false; }
                 @Override public void onSessionResuming(CastSession s, String id) {}
                 @Override public void onSessionResumed(CastSession s, boolean w) { loadOnCast(s); }
                 @Override public void onSessionResumeFailed(CastSession s, int e) {}
@@ -554,11 +584,13 @@ public class PlayerActivity extends Activity {
             toast("Enviando al Chromecast…");
             client.load(request).setResultCallback(result -> {
                 if (result.getStatus().isSuccess()) {
+                    castActive = true;
                     if (player != null) player.pause();
                     String device = session.getCastDevice() != null
                             ? session.getCastDevice().getFriendlyName() : "Chromecast";
                     toast("Reproduciendo en " + device);
                 } else {
+                    castActive = false;
                     toast("El Chromecast no pudo con este formato; sigue en el móvil");
                 }
             });
@@ -581,11 +613,14 @@ public class PlayerActivity extends Activity {
 
     private void finishWithResult() {
         Intent data = new Intent();
-        if (player != null) {
-            data.putExtra("position", player.getCurrentPosition() / 1000.0);
-            long duration = player.getDuration();
-            data.putExtra("duration", duration == C.TIME_UNSET ? 0 : duration / 1000.0);
+        RemoteMediaClient client = castClient();
+        if (client != null && client.getMediaStatus() != null
+                && client.getMediaStatus().getPlayerState() == MediaStatus.PLAYER_STATE_IDLE
+                && client.getMediaStatus().getIdleReason() == MediaStatus.IDLE_REASON_FINISHED) {
+            ended = true;
         }
+        data.putExtra("position", currentPositionSeconds());
+        data.putExtra("duration", currentDurationSeconds());
         data.putExtra("ended", ended);
         setResult(RESULT_OK, data);
         finish();
